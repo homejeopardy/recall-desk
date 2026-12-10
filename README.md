@@ -6,7 +6,7 @@ in three types: plain cards, vocabulary (each word carries a part of speech), an
 conjugation (each verb carries a table of forms). Static: no build step, no server, no database. It runs on GitHub Pages
 straight out of this repo.
 
-**Live:** https://quizletish.catherine-crump.com — served from this repo by GitHub Pages
+**Live:** https://nathan.catherine-crump.com/quizletish/ — served from this repo by GitHub Pages
 (the `CNAME` file is what points the domain here; don't delete it).
 
 ## The two files that matter

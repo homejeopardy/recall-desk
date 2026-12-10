@@ -2,6 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>
+/* This site used to live at its own catherine-crump.com subdomain. That old address now
+   serves a short handoff page (a Cloudflare worker) that passes this browser's saved data
+   along in window.name. Copy in any key not already saved here, then clear it. */
+(function(){try{var P="cc-handoff:",n=window.name;if(n.indexOf(P)!==0)return;window.name="";
+var d=JSON.parse(n.slice(P.length));for(var k in d)if(localStorage.getItem(k)===null)localStorage.setItem(k,d[k]);}catch(e){}})();
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Quizletish</title>
 <meta name="description" content="Term drills for a law course — flashcards, multiple choice, typed recall, and timed matching.">
@@ -6630,10 +6637,12 @@ window.addEventListener("hashchange", function(){
 if("serviceWorker" in navigator && location.protocol !== "file:"){
   if(/[?&]nosw\b/.test(location.search)){
     navigator.serviceWorker.getRegistrations().then(function(rs){
-      return Promise.all(rs.map(function(r){ return r.unregister(); }));
+      // only this app's worker: other sites share this address
+      var mine = new URL("./", location.href).href;
+      return Promise.all(rs.filter(function(r){ return r.scope === mine; }).map(function(r){ return r.unregister(); }));
     }).then(function(){
       // clear the stored copies from here too: the worker is already gone by now
-      return window.caches ? caches.keys().then(function(k){ return Promise.all(k.map(function(n){ return caches.delete(n); })); }) : null;
+      return window.caches ? caches.keys().then(function(k){ return Promise.all(k.filter(function(n){ return n.indexOf("quizletish-") === 0; }).map(function(n){ return caches.delete(n); })); }) : null;
     }).then(function(){ toast("Offline support switched off"); });
   } else {
     window.addEventListener("load", function(){
