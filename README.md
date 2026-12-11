@@ -148,8 +148,8 @@ their light and dark forms. The kit was built from the site, not the other way r
 
 Where it appears:
 
-- **The sidebar**, beside the wordmark, with the byline under it — the kit's horizontal
-  lockup. **The welcome page**, above the wordmark at 54px — the stacked one.
+- **The sidebar**, beside the wordmark — the kit's horizontal lockup. **The welcome
+  page**, above the wordmark at 54px — the stacked one.
 - Both are drawn from `var(--ink)`, `var(--surface)` and `var(--bad)` rather than being
   flat images, so the mark follows whichever of the eight themes is on, and a custom
   one too. Checked against each: Blueprint gives it a navy outline and a brick tab,
@@ -488,7 +488,7 @@ saved object falls back to its default, so a setting added later never has to mi
 what is already there.
 
 **Look** — the eight themes and the colour builder, plus: whether the sidebar shows the
-index-card mark and the byline or just the word (this swaps the tab icon back to the
+index-card mark beside the name or just the word (this swaps the tab icon back to the
 plain card it had before the brand kit too); serif or plain reading type; square
 corners instead of rounded; and a size, which zooms the study area and leaves the
 sidebar alone.
