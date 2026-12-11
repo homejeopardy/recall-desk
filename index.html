@@ -22,8 +22,11 @@ var d=JSON.parse(n.slice(P.length));for(var k in d)if(localStorage.getItem(k)===
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="apple-touch-icon" href="icon.svg">
 <!-- The mark again at 32px, down to two rules: three of them close up into a smudge
-     by the time a browser has drawn the tab at 16 across. -->
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23EFE9DE'/%3E%3Crect x='5.7' y='5.3' width='9.8' height='6' rx='1.2' fill='%23A8321F' stroke='%2314110D' stroke-width='1.9'/%3E%3Crect x='4.3' y='9.3' width='23.2' height='16.5' rx='1.6' fill='%23FBF8F1' stroke='%2314110D' stroke-width='1.9'/%3E%3Cpath d='M8.7 16h14.5M8.7 21h9' stroke='%2314110D' stroke-width='1.9' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
+     by the time a browser has drawn the tab at 16 across. No backing square: a tab
+     strip can be any colour, and a cream tile sitting behind the card read as a white
+     block on a dark one. The card's own fill is what the dark strokes need to show up
+     against, and that stays. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5.7' y='5.3' width='9.8' height='6' rx='1.2' fill='%23A8321F' stroke='%2314110D' stroke-width='1.9'/%3E%3Crect x='4.3' y='9.3' width='23.2' height='16.5' rx='1.6' fill='%23FBF8F1' stroke='%2314110D' stroke-width='1.9'/%3E%3Cpath d='M8.7 16h14.5M8.7 21h9' stroke='%2314110D' stroke-width='1.9' stroke-linecap='round' fill='none'/%3E%3C/svg%3E">
 <style>[hidden]{display:none!important}</style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1334,7 +1337,7 @@ var S = {
 var PREF_KEY = "recalldesk.prefs.v1";
 // The two tab icons the brand setting chooses between: the index-card mark, and the
 // plain card this had before the brand kit.
-var FAV_MARK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23EFE9DE'/%3E%3Crect x='5.7' y='5.3' width='9.8' height='6' rx='1.2' fill='%23A8321F' stroke='%2314110D' stroke-width='1.9'/%3E%3Crect x='4.3' y='9.3' width='23.2' height='16.5' rx='1.6' fill='%23FBF8F1' stroke='%2314110D' stroke-width='1.9'/%3E%3Cpath d='M8.7 16h14.5M8.7 21h9' stroke='%2314110D' stroke-width='1.9' stroke-linecap='round' fill='none'/%3E%3C/svg%3E";
+var FAV_MARK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='5.7' y='5.3' width='9.8' height='6' rx='1.2' fill='%23A8321F' stroke='%2314110D' stroke-width='1.9'/%3E%3Crect x='4.3' y='9.3' width='23.2' height='16.5' rx='1.6' fill='%23FBF8F1' stroke='%2314110D' stroke-width='1.9'/%3E%3Cpath d='M8.7 16h14.5M8.7 21h9' stroke='%2314110D' stroke-width='1.9' stroke-linecap='round' fill='none'/%3E%3C/svg%3E";
 var FAV_PLAIN = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='6' width='26' height='21' fill='%23FBF8F1' stroke='%2314110D' stroke-width='2.5'/%3E%3Cpath d='M3 13h26' stroke='%23A8321F' stroke-width='2.5'/%3E%3Cpath d='M9 19h14M9 23h9' stroke='%2314110D' stroke-width='2'/%3E%3C/svg%3E";
 var WHO_KEY = "recalldesk.who.v1", DRAFT_KEY = "recalldesk.draft.v1", TOKEN_KEY = "recalldesk.gh.v1", FOLD_KEY = "recalldesk.folders-open.v1", TOKEN_AT = "recalldesk.gh.at.v1", RAIL_KEY = "recalldesk.rail.v1", CONJ_KEY = "recalldesk.conjmode.v1", THEME_KEY = "recalldesk.theme.v1", CUSTOM_KEY = "recalldesk.theme-custom.v1", BASE_KEY = "recalldesk.base.v1";
 // Scores are filed under whichever name is signed in, so a shared classroom machine
