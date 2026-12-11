@@ -743,6 +743,58 @@ from exactly the people it is for.
 
 Needs the `reports` table from `supabase/schema.sql`.
 
+## From a photo, a Word file or a PDF
+
+**From a file** in the paste panel takes `.txt`, `.csv`, `.tsv` as it always did, and now
+also a `.docx`, a `.pdf`, or a photo or screenshot. All of them land as text in the paste
+box rather than going straight into the deck, so the preview and the **Add to deck**
+button still stand between a file and the cards. Nothing is added behind your back.
+
+**Word** needs no library. A `.docx` is a zip, and the one file worth having inside it is
+`word/document.xml`; browsers can inflate a raw deflate stream on their own, so this walks
+the zip's central directory to that entry and reads it. Paragraphs come through one per
+line, and a table row comes through as one tabbed line — which is already the shape the
+paste box wants, so a vocabulary table imports with nothing further done to it.
+
+**PDF** goes through pdf.js, not by hand. A PDF exported from Google Docs stores its words
+as numbered glyphs in a subsetted font plus a table mapping those numbers back to letters.
+Read it naively and you get nothing; read it half-correctly — one glyph table for a
+document with two fonts — and you get confident nonsense. Both of those happened here
+before the library went in.
+
+**A photo** is read on the device by Tesseract. Nothing is uploaded, there is no key and
+no bill, and it works offline once the reader has downloaded. It is plain character
+recognition: good on a flat printed list or a screenshot, poor on handwriting. The panel
+says so rather than leaving it to be found out.
+
+Each library is fetched only when a file of that kind is actually chosen, and pinned to an
+exact version.
+
+### Laying a word list out
+
+A handout read out of a file is still a wall of lines. If it has the shape of a vocabulary
+list, the panel offers — rather than quietly doing — to lay it out as cards.
+
+Two shapes are recognised, because two kinds of file produce two different ones. A Word
+table, or a PDF that puts each field on its own line, gives *word / part of speech /
+meaning / sentence*. A PDF of an ordinary handout puts the first three on one line, because
+that is where they sit on the page, with the sentence wrapped underneath. Both are read and
+whichever finds more words wins.
+
+The part of speech is the anchor either way: it is the one thing on a page that is only ever
+a single word out of a short list. A definition is a phrase and starts lower case or numbers
+itself; an example is a sentence and starts with a capital, and once it has begun the rest
+of the block belongs to it. A headword has to look like a word rather than a scrap of a
+sentence — without that, a rule reading "When the noun is singular, use ___'s" is read as
+the word *When the*, part of speech *noun*, meaning *is singular*, which is exactly what the
+first version did to page one of a worksheet.
+
+Anything before the first part of speech is a heading or a different exercise and is left
+alone, so a worksheet with rules on page one and a word list on page two comes through as
+the word list.
+
+A fourth column, wherever it comes from, is the word used in a sentence.
+
 ## Pasting a list
 
 **Work it out** is the default, and it does. Per line it finds the divider itself — a

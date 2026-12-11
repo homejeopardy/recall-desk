@@ -4806,6 +4806,250 @@ function moveCard(d, i, by){
     if(b && !b.disabled) b.focus();
   }, 0);
 }
+
+/* ================= reading a file that isn't already a list =================
+   A photo, a Word file or a PDF, all ending up as text in the paste box rather than
+   going straight into the deck — so the preview and the Add to deck button still
+   stand between a file and the cards, and nothing is added behind anyone's back.
+
+   Each library is fetched only when a file of that kind is actually picked, and
+   pinned to an exact version. A page that doesn't say which version it wants is a
+   page whose behaviour somebody else can change; that is how the Google sign-in
+   broke. */
+var LIB_PDF = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js";
+var LIB_PDF_WORKER = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+var LIB_OCR = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.0/dist/tesseract.min.js";
+var loadedLibs = {};
+function loadScript(url){
+  if(loadedLibs[url]) return loadedLibs[url];
+  loadedLibs[url] = new Promise(function(res, rej){
+    var t = document.createElement("script");
+    t.src = url;
+    t.onload = function(){ res(true); };
+    t.onerror = function(){ loadedLibs[url] = null; rej(new Error("that reader wouldn't download — check the connection")); };
+    document.head.appendChild(t);
+  });
+  return loadedLibs[url];
+}
+
+/* ---- Word ----
+   A .docx is a zip, and the only file worth having inside it is word/document.xml.
+   Browsers can inflate a raw deflate stream by themselves, so this needs no library
+   at all: find the central directory, walk it to the entry, inflate that one. */
+function unzipOne(buf, want){
+  var dv = new DataView(buf), u8 = new Uint8Array(buf), i, eocd = -1;
+  for(i = u8.length - 22; i >= 0 && i > u8.length - 66000; i--){
+    if(dv.getUint32(i, true) === 0x06054b50){ eocd = i; break; }
+  }
+  if(eocd < 0) return Promise.reject(new Error("that doesn't look like a Word file inside"));
+  var count = dv.getUint16(eocd + 10, true), off = dv.getUint32(eocd + 16, true);
+  for(var n = 0; n < count; n++){
+    if(off + 46 > u8.length || dv.getUint32(off, true) !== 0x02014b50) break;
+    var method = dv.getUint16(off + 10, true);
+    var csize = dv.getUint32(off + 20, true);
+    var nameLen = dv.getUint16(off + 28, true), extraLen = dv.getUint16(off + 30, true), cmtLen = dv.getUint16(off + 32, true);
+    var local = dv.getUint32(off + 42, true);
+    var name = new TextDecoder().decode(u8.subarray(off + 46, off + 46 + nameLen));
+    if(name === want){
+      var lnLen = dv.getUint16(local + 26, true), lxLen = dv.getUint16(local + 28, true);
+      var start = local + 30 + lnLen + lxLen;
+      var body = u8.subarray(start, start + csize);
+      if(method === 0) return Promise.resolve(new TextDecoder().decode(body));
+      if(method !== 8) return Promise.reject(new Error("that Word file is packed in a way this can't open"));
+      return new Response(new Blob([body]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+    }
+    off += 46 + nameLen + extraLen + cmtLen;
+  }
+  return Promise.reject(new Error("there's no document inside that file"));
+}
+var W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+function wText(node){
+  var ts = node.getElementsByTagNameNS(W_NS, "t"), s = "", i;
+  for(i = 0; i < ts.length; i++) s += ts[i].textContent;
+  return s.replace(/\s+/g, " ").trim();
+}
+function readDocx(file){
+  return file.arrayBuffer().then(function(buf){ return unzipOne(buf, "word/document.xml"); }).then(function(xml){
+    var doc = new DOMParser().parseFromString(xml, "application/xml");
+    var body = doc.getElementsByTagNameNS(W_NS, "body")[0];
+    if(!body) return "";
+    var lines = [], i, r, c;
+    for(i = 0; i < body.childNodes.length; i++){
+      var node = body.childNodes[i];
+      if(node.nodeType !== 1) continue;
+      if(node.localName === "p"){
+        var t = wText(node); if(t) lines.push(t);
+      } else if(node.localName === "tbl"){
+        // A table row already has its columns separated, which is the shape the paste
+        // box wants, so it comes through as one tabbed line.
+        var rows = node.getElementsByTagNameNS(W_NS, "tr");
+        for(r = 0; r < rows.length; r++){
+          var cells = rows[r].getElementsByTagNameNS(W_NS, "tc"), got = [];
+          for(c = 0; c < cells.length; c++) got.push(wText(cells[c]));
+          if(got.join("").trim()) lines.push(got.join("\t"));
+        }
+      }
+    }
+    return lines.join("\n");
+  });
+}
+
+/* ---- PDF ----
+   Through pdf.js, not by hand. A PDF exported from Google Docs stores its words as
+   numbered glyphs in a subsetted font and a table mapping those numbers back to
+   letters; read it naively and you get nothing, or worse, confident nonsense. The
+   items come back with their positions, so a drop down the page is a new line. */
+function readPdf(file, say){
+  return loadScript(LIB_PDF).then(function(){
+    if(!window.pdfjsLib) throw new Error("the PDF reader didn't load");
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = LIB_PDF_WORKER;
+    return file.arrayBuffer();
+  }).then(function(buf){
+    return window.pdfjsLib.getDocument({data: new Uint8Array(buf)}).promise;
+  }).then(function(pdf){
+    var pages = [];
+    function one(n){
+      if(n > pdf.numPages) return Promise.resolve();
+      if(say) say("Reading page " + n + " of " + pdf.numPages + "…");
+      return pdf.getPage(n).then(function(p){ return p.getTextContent(); }).then(function(tc){
+        var lines = [], cur = [], lastY = null;
+        (tc.items || []).forEach(function(it){
+          var y = it.transform ? it.transform[5] : 0;
+          if(lastY !== null && Math.abs(y - lastY) > 2){ if(cur.length) lines.push(cur.join("")); cur = []; }
+          cur.push(it.str || "");
+          lastY = y;
+        });
+        if(cur.length) lines.push(cur.join(""));
+        pages.push(lines.map(function(l){ return l.replace(/\s+/g, " ").trim(); }).filter(Boolean).join("\n"));
+        return one(n + 1);
+      });
+    }
+    return one(1).then(function(){ return pages.join("\n"); });
+  });
+}
+
+/* ---- a photo ----
+   Read on this device: nothing is uploaded, there is no key and no bill. It is plain
+   character recognition, so it does well on a flat printed list or a screenshot and
+   badly on handwriting — which is said out loud in the panel rather than left to be
+   discovered. */
+function readImage(file, say){
+  return loadScript(LIB_OCR).then(function(){
+    if(!window.Tesseract) throw new Error("the text reader didn't load");
+    if(say) say("Reading the picture… the first one takes a moment to download");
+    return window.Tesseract.recognize(file, "eng", {
+      logger: function(m){
+        if(say && m && m.status) say(m.status.charAt(0).toUpperCase() + m.status.slice(1)
+          + (typeof m.progress === "number" ? " — " + Math.round(m.progress * 100) + "%" : "") + "…");
+      }
+    });
+  }).then(function(r){ return String((r && r.data && r.data.text) || "").replace(/\r/g, ""); });
+}
+
+/* ---- the shape a vocabulary handout comes in ----
+     word
+     part of speech
+     what it means          (sometimes numbered, 1. and 2.)
+     the word in a sentence
+
+   The part of speech is the anchor: it is the one line that is only ever a single
+   word out of a short list, so everything else is read relative to it. A definition
+   is a phrase and starts lower case or numbers itself; an example is a sentence and
+   starts with a capital. Anything before the first part of speech is a heading or a
+   different exercise and is left where it is — which is why a worksheet with rules on
+   one page and a word list on the next comes through as the word list. */
+var POS_WORDS = {adj:"adjective", adjective:"adjective", adv:"adverb", adverb:"adverb",
+  n:"noun", noun:"noun", v:"verb", verb:"verb", pron:"pronoun", pronoun:"pronoun",
+  prep:"preposition", preposition:"preposition", conj:"conjunction", conjunction:"conjunction",
+  interj:"interjection", interjection:"interjection", phrase:"phrase"};
+function posWord(line){
+  var k = String(line || "").trim().toLowerCase().replace(/[.)]+$/, "");
+  return Object.prototype.hasOwnProperty.call(POS_WORDS, k) ? POS_WORDS[k] : null;
+}
+/* Two shapes, because two kinds of file produce two different ones. A Word table, or
+   a PDF that lays each field on its own line, gives:
+
+     word / part of speech / meaning / the word in a sentence
+
+   A PDF of an ordinary handout gives the first three on one line, because that is
+   where they sit on the page, with the sentence wrapped underneath:
+
+     abhorrent adj. causing or feeling extreme disgust or revulsion
+     Many people in the audience stormed out after the comedian's abhorrent joke
+     about women.
+
+   Both are read, and whichever finds more words wins. The part of speech is the
+   anchor either way: it is the one thing on the page that is only ever a single word
+   out of a short list. A definition is a phrase and starts lower case or numbers
+   itself; an example is a sentence and starts with a capital, and once it has begun
+   the rest of the block belongs to it. Anything before the first part of speech is a
+   heading or a different exercise and is left alone \u2014 which is why a worksheet with
+   rules on one page and a word list on the next comes through as the word list. */
+var POS_ALT = "adj|adjective|adv|adverb|n|noun|v|verb|pron|pronoun|prep|preposition|conj|conjunction|interj|interjection|phrase";
+var VOCAB_LINE = new RegExp("^([A-Za-z\u00c0-\u024f'\u2019-]+(?:\\s[A-Za-z\u00c0-\u024f'\u2019-]+){0,2})\\s+(" + POS_ALT + ")\\.?\\s+(.+)$", "i");
+function tidyLines(text){
+  return String(text || "").split("\n").map(function(l){ return l.replace(/\s+/g, " ").trim(); }).filter(Boolean);
+}
+function addLine(cur, l){
+  if(!cur.ex && (/^[a-z(]/.test(l) || /^\d+\s*[.)]/.test(l))) cur.def = (cur.def ? cur.def + " " : "") + l;
+  else cur.ex = cur.ex ? cur.ex + " " + l : l;
+}
+// "abhorrent adj. causing or feeling..." \u2014 all three on the one line.
+/* A headword is a word, not a scrap of a sentence. Without this, a rule written
+   "When the noun is singular, use ___'s" reads as the word "When the", part of
+   speech noun, meaning "is singular" \u2014 which is exactly what the first run of this
+   did to page one of a worksheet. */
+var NOT_A_TERM = (" the a an and or but if when while whether is are was were be been "
+  + "this that these those it its he she they you we of to in on for with as at by from "
+  + "after before because so then than there their his her your our my ").split(" ");
+function looksLikeTerm(t){
+  var words = String(t || "").trim().toLowerCase().split(/\s+/);
+  if(!words[0]) return false;
+  for(var i = 0; i < words.length; i++){
+    if(NOT_A_TERM.indexOf(words[i].replace(/[^a-z]/g, "")) > -1) return false;
+  }
+  return true;
+}
+function vocabInline(lines){
+  var out = [], cur = null;
+  lines.forEach(function(l){
+    var m = VOCAB_LINE.exec(l);
+    if(m && posWord(m[2]) && looksLikeTerm(m[1])){
+      if(cur) out.push(cur);
+      cur = {term:m[1].trim(), pos:posWord(m[2]), def:m[3].trim(), ex:""};
+      return;
+    }
+    if(cur) addLine(cur, l);
+  });
+  if(cur) out.push(cur);
+  return out;
+}
+// The part of speech on a line of its own, with the word above it.
+function vocabStacked(lines){
+  var at = [], i;
+  for(i = 1; i < lines.length; i++){
+    if(posWord(lines[i]) && !posWord(lines[i-1]) && lines[i-1].length <= 48 && looksLikeTerm(lines[i-1])) at.push(i);
+  }
+  var out = [];
+  at.forEach(function(p, k){
+    var stop = (k + 1 < at.length) ? at[k+1] - 1 : lines.length;
+    var cur = {term:lines[p-1], pos:posWord(lines[p]), def:"", ex:""};
+    lines.slice(p + 1, stop).forEach(function(l){ addLine(cur, l); });
+    if(cur.def || cur.ex) out.push(cur);
+  });
+  return out;
+}
+function vocabBlocks(text){
+  var lines = tidyLines(text);
+  var a = vocabInline(lines), b = vocabStacked(lines);
+  var best = (b.length > a.length) ? b : a;
+  return best.filter(function(x){ return x.term && x.def; });
+}
+function vocabColumns(blocks){
+  return blocks.map(function(b){
+    return [b.term, b.pos, b.def, b.ex].join("\t").replace(/\t+$/, "");
+  }).join("\n");
+}
 function posSelect(d, c, i, ro, onset, field){
   field = field || "pos";
   var name = tagName(d);
@@ -5170,7 +5414,14 @@ function pastePanel(d){
         out.push(card);
       } else if(kind === "vocab"){
         var pos = (f[1] || "").toLowerCase();
-        if(POS.indexOf(pos) > -1) out.push(withTwo({id:uid(), term:f[0] || "", pos:pos, def:f.slice(2).join(" ").trim()}));
+        if(POS.indexOf(pos) > -1){
+          // A fourth column is the word used in a sentence. Anything past it folds in
+          // rather than being dropped on the floor.
+          var vc = withTwo({id:uid(), term:f[0] || "", pos:pos, def:(f[2] || "").trim()});
+          var vex = f.slice(3).join(" ").trim();
+          if(vex) vc.ex = vex;
+          out.push(vc);
+        }
         else out.push(withTwo({id:uid(), term:f[0] || "", def:f.slice(1).join(" ").trim()}));
       } else if(kind === "cat"){
         var got = catMatch(d, f[1]);
@@ -5193,6 +5444,27 @@ function pastePanel(d){
     var withDef = n.filter(function(c){ return defs(c).length; }).length;
     var withPos = n.filter(function(c){ return posRights(c).length; }).length;
     var two = n.filter(function(c){ return (c.def2 || "").trim(); }).length;
+    // A handout that has been read out of a file is still a wall of lines at this
+    // point. If it has the shape of a vocabulary list, offer to lay it out properly
+    // rather than quietly doing it: the box is the last place anyone looks before
+    // these become cards.
+    var blocks = vocabBlocks(box.value);
+    layout.hidden = !(blocks.length >= 2 && kindOf(d) !== "conj");
+    if(!layout.hidden){
+      layout.textContent = "";
+      layout.appendChild(el("span",{class:"sub",style:"margin:0",
+        text:"This reads like a word list \u2014 " + blocks.length + " words, each with a part of speech, a meaning and a sentence."}));
+      layout.appendChild(el("button",{class:"btn sm",onclick:function(){
+        box.value = vocabColumns(blocks);
+        sepSel.value = "tab";
+        // No render() here: it rebuilds this panel from scratch and throws away the
+        // box that was just filled in. The rail is the only part that has to move,
+        // and the rows behind catch up when the cards are added.
+        if(kindOf(d) !== "vocab"){ d.kind = "vocab"; S.session = null; saveDraft(); renderRail(); }
+        refresh();
+        toast("Laid out as " + blocks.length + " words");
+      }},["Lay it out"]));
+    }
     preview.textContent = n.length + " card" + (n.length===1?"":"s") + " · " + withDef + " with a definition" +
       (tagged(d) ? " · " + withPos + " with a " + tagLow(d) : "") +
       (two ? " · " + two + " with two meanings" : "") +
@@ -5204,9 +5476,31 @@ function pastePanel(d){
       ? "adamant\tadjective\tunyielding; firm in opinion\nsolitude\tnoun\tthe state of being alone"
       : "Fourth Amendment\tProtects against unreasonable searches and seizures\nStrict scrutiny\tCompelling interest, narrowly tailored, least restrictive means";
   box = el("textarea",{class:"paste",id:"pastebox",placeholder:ph,oninput:refresh});
-  var file = el("input",{type:"file",accept:".csv,.tsv,.txt,text/plain,text/csv",hidden:"hidden",id:"pastefile"});
+  var file = el("input",{type:"file",accept:".csv,.tsv,.txt,.docx,.pdf,image/*,text/plain,text/csv",hidden:"hidden",id:"pastefile"});
+  function sayReading(msg){ if(preview) preview.textContent = msg; }
+  function tookIt(f, txt){
+    txt = String(txt || "").replace(/\u00a0/g, " ");
+    if(!txt.trim()){ sayReading(""); return toast("Nothing readable came out of " + f.name); }
+    box.value = box.value ? box.value.replace(/\s*$/, "\n") + txt : txt;
+    refresh(); toast("Read " + f.name);
+  }
   file.addEventListener("change", function(){
-    var f = file.files && file.files[0]; if(!f) return;
+    var f = file.files && file.files[0];
+    file.value = "";                       // so the same file can be picked twice
+    if(!f) return;
+    var name = f.name.toLowerCase();
+    var isDocx = /\.docx$/.test(name);
+    var isPdf = /\.pdf$/.test(name) || f.type === "application/pdf";
+    var isImg = /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp|bmp|heic)$/.test(name);
+    if(isDocx || isPdf || isImg){
+      sayReading("Opening " + f.name + "\u2026");
+      var job = isDocx ? readDocx(f) : isPdf ? readPdf(f, sayReading) : readImage(f, sayReading);
+      job.then(function(txt){ tookIt(f, txt); }, function(err){
+        sayReading("");
+        toast(String((err && err.message) || "Couldn't read that file"));
+      });
+      return;
+    }
     var rd = new FileReader();
     rd.onload = function(){
       var txt = String(rd.result || "");
@@ -5228,18 +5522,20 @@ function pastePanel(d){
   custom = el("input",{class:"text",hidden:"hidden",placeholder:"e.g.  ||",style:"width:120px",oninput:refresh});
   preview = el("span",{class:"saveflag",text:"Nothing to import yet."});
 
+  var layout = el("div",{class:"rowctl",style:"justify-content:flex-start;gap:10px;margin:-4px 0 12px;flex-wrap:wrap",hidden:"hidden"});
   var panel = el("div",{class:"panel",id:"pastepanel",hidden:"hidden"},[
     el("h3",{text:"Paste a list"}),
     el("p",{text: kindOf(d) === "conj"
       ? "One verb per line: verb, meaning, then its forms in the order of the rows above — either as their own columns or as one comma-separated list."
       : kindOf(d) === "vocab"
-      ? "One word per line: word, part of speech, definition. Leave the middle one out and the part of speech stays blank."
+      ? "One word per line: word, part of speech, definition, and \u2014 if you have one \u2014 the word in a sentence. Leave the part of speech out and it stays blank."
       : kindOf(d) === "cat"
       ? "One card per line: term, " + tagLow(d) + ", definition. Leave the middle one out and it stays unfiled."
       : "One card per line, term first. Straight from a spreadsheet column pair, a Word table, or your outline."}),
     el("p",{class:"saveflag",style:"margin:-8px 0 12px",
       text:"Left on Work it out, it finds the divider itself — a tab, a dash, a colon — and ignores bullets and numbering. A definition written \u201c1. … 2. …\u201d becomes a card with two meanings."}),
     box,
+    layout,
     el("div",{class:"rowctl",style:"justify-content:flex-start;margin-top:12px"},[
       el("button",{class:"btn sm",onclick:function(){ file.click(); }},[icon(I.upload,14),"From a file"]), file,
       el("span",{style:"font-size:12.5px;color:var(--ink-soft)",text:"Split on"}), sepSel, custom, preview,
