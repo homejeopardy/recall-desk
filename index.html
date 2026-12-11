@@ -874,6 +874,17 @@ body.editing .stage-head,body.editing .startbar,body.editing .testbar{padding-ri
 .stat-pill.declined{border-color:var(--bad);color:var(--bad)}
 
 /* ---- theme picker ---- */
+.chks{display:flex;flex-direction:column;margin-top:4px}
+.chk{display:flex;gap:11px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--rule-soft)}
+.chk:last-child{border-bottom:0}
+/* Round on purpose, like the other status dots: a squared-off 9px pip reads as a bug. */
+.chk .pip{width:9px;height:9px;border-radius:50%;flex:none;margin-top:5px;background:var(--ink-faint)}
+.chk.ok .pip{background:var(--good)}
+.chk.warn .pip{background:var(--brass)}
+.chk.bad .pip{background:var(--bad)}
+.chk .ct{min-width:0}
+.chk .ct b{display:block;font-size:13.5px;font-weight:600}
+.chk .ct span{display:block;font-size:12.5px;color:var(--ink-soft);margin-top:2px;max-width:70ch}
 .setrow{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap;
   padding:12px 0;border-bottom:1px solid var(--rule-soft)}
 .setrow:last-child{border-bottom:0}
@@ -1942,6 +1953,14 @@ var GH_NOTE_FILE = "notices.json";
 var GH_NOTE_API = "https://api.github.com/repos/" + GH_OWNER + "/" + GH_REPO + "/contents/" + GH_NOTE_FILE;
 var NOTE_READ_KEY = "recalldesk.notices-read.v1";
 
+/* Who a stuck student should write to. It lives in the notices file rather than in
+   the decks, for the same reason the notices do: it has nothing to do with cards and
+   shouldn't go anywhere near their three-way merge. Empty unless the editor sets it,
+   so no address is ever published that nobody typed. */
+function noticeContact(raw){
+  var c = raw && typeof raw.contact === "string" ? raw.contact.trim() : "";
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c) ? c : "";
+}
 function normalizeNotices(raw){
   var list = raw && Array.isArray(raw.notices) ? raw.notices : (Array.isArray(raw) ? raw : []);
   return list.map(function(n){
@@ -2036,6 +2055,136 @@ function deskWarnRow(kind, count, text, go2){
     el("span",{class:"n",text:String(count)}),
     el("span",{class:"w",html:text}),
     el("span",{class:"go"},[icon(I.chev,15)])
+  ]);
+}
+/* ---- check the connections ----
+   Every outside thing this page leans on, asked in order, answered in sentences.
+   It exists because the Google sign-in sat broken for three weeks and the only thing
+   that would ever have noticed was somebody trying the button.
+
+   It cannot finish a Google sign-in — that needs a person and a Google account — so
+   it checks as far as the hand-off and says which half it tested, rather than showing
+   a green light it hasn't earned. */
+var SB_TABLES = ["profiles","progress","submissions","reports","editor_keys","invites"];
+function chkDecks(){
+  return fetch("decks.json", {cache:"no-store"}).then(function(r){
+    return r.ok
+      ? {state:"ok", what:"The cards", note:"decks.json answered. This is the only one of these a student needs in order to study."}
+      : {state:"bad", what:"The cards", note:"decks.json came back " + r.status + ". Nobody can study until that is sorted."};
+  }, function(){ return {state:"bad", what:"The cards", note:"decks.json couldn't be reached at all."}; });
+}
+function chkAuth(){
+  return fetch(SB_URL + "/auth/v1/settings", {headers:{apikey: SB_KEY}}).then(function(r){
+    if(!r.ok) return {state:"bad", what:"The sign-in service", note:"Supabase answered " + r.status + ". If the project is paused, accounts stop but studying carries on."};
+    return r.json().then(function(c){
+      var x = c.external || {}, on = [];
+      if(x.google) on.push("Google");
+      if(x.email) on.push("email and password");
+      if(!on.length) return {state:"bad", what:"The sign-in service", note:"Reachable, but no way of signing in is switched on."};
+      var note = "Reachable, with " + on.join(" and ") + " switched on.";
+      if(c.mailer_autoconfirm === false) return {state:"warn", what:"The sign-in service", note:note + " But \u201cConfirm email\u201d is on, and the built-in sender hardly delivers \u2014 new accounts will stall on a letter that never arrives."};
+      return {state:"ok", what:"The sign-in service", note:note};
+    });
+  }, function(){ return {state:"bad", what:"The sign-in service", note:"Couldn't be reached at all."}; });
+}
+function chkLib(){
+  return sbLoad().then(function(){
+    return {state:"ok", what:"The sign-in library", note:"Loaded, pinned to one exact version so it can't change under you."};
+  }, function(){
+    return {state:"bad", what:"The sign-in library", note:"Wouldn't load. Nobody can sign in; studying is unaffected."};
+  });
+}
+// The hand-off only. Nothing navigates and nobody is signed in; it does leave a fresh
+// code verifier behind, which the next real sign-in overwrites.
+function chkGoogle(){
+  return sbLoad().then(function(c){
+    if(c.auth.flowType !== "pkce"){
+      return {state:"bad", what:"Sign in with Google", note:"This page is set to the implicit flow \u2014 the one that broke before. It can't use the code Google sends back. It should be pkce."};
+    }
+    return c.auth.signInWithOAuth({provider:"google", options:{redirectTo: location.origin + location.pathname, skipBrowserRedirect:true}})
+      .then(function(r){
+        if(r.error || !(r.data && r.data.url)) return {state:"bad", what:"Sign in with Google", note:"Supabase wouldn't build a hand-off: " + ((r.error && r.error.message) || "no address came back") + "."};
+        var u; try{ u = new URL(r.data.url); }catch(e){ return {state:"bad", what:"Sign in with Google", note:"The hand-off address didn't make sense."}; }
+        // The address is Supabase's own /authorize, which is what redirects on to
+        // Google — not google.com itself. Checking for Google here was wrong, and
+        // the check said so the first time it was run.
+        if(u.pathname.indexOf("/auth/v1/authorize") === -1) return {state:"warn", what:"Sign in with Google", note:"The hand-off points somewhere unexpected: " + u.host + u.pathname + "."};
+        if(u.searchParams.get("provider") !== "google") return {state:"warn", what:"Sign in with Google", note:"The hand-off doesn't name Google as the provider."};
+        if(!u.searchParams.get("code_challenge")) return {state:"bad", what:"Sign in with Google", note:"The hand-off carries no code challenge, so whatever comes back can't be exchanged."};
+        return {state:"ok", what:"Sign in with Google", note:"The hand-off builds correctly, with a code challenge. Finishing the round trip needs a person in front of Google \u2014 this half can't be tested from here."};
+      });
+  }, function(){ return {state:"bad", what:"Sign in with Google", note:"Couldn't load the library to check."}; });
+}
+function chkTables(){
+  return Promise.all(SB_TABLES.map(function(t){
+    return fetch(SB_URL + "/rest/v1/" + t + "?select=*&limit=1", {headers:{apikey: SB_KEY, Authorization: "Bearer " + SB_KEY}})
+      .then(function(r){ return {t:t, s:r.status}; }, function(){ return {t:t, s:0}; });
+  })).then(function(rows){
+    var dead = rows.filter(function(r){ return r.s === 0; }).map(function(r){ return r.t; });
+    var gone = rows.filter(function(r){ return r.s === 404; }).map(function(r){ return r.t; });
+    if(dead.length) return {state:"bad", what:"The account tables", note:"Couldn't reach " + dead.join(", ") + "."};
+    if(gone.length) return {state:"bad", what:"The account tables", note:"Missing: " + gone.join(", ") + ". Run supabase/schema.sql again \u2014 everything that leans on those does nothing until you do."};
+    return {state:"ok", what:"The account tables", note:"All " + rows.length + " answer: " + SB_TABLES.join(", ") + "."};
+  });
+}
+function chkPublish(){
+  if(!S.token) return Promise.resolve({state:"warn", what:"Publishing", note:"No GitHub token saved in this browser, so this device can't publish. Studying and accounts are unaffected."});
+  return ghFetch(GH_API + "?ref=" + GH_BRANCH).then(function(r){
+    return r.ok ? {state:"ok", what:"Publishing", note:"GitHub took the token and can see the deck file."}
+                : {state:"bad", what:"Publishing", note:ghError(r)};
+  }, function(){ return {state:"bad", what:"Publishing", note:"Couldn't reach GitHub at all."}; });
+}
+function runChecks(){
+  if(S.checking) return;
+  S.checking = true; S.checks = []; render();
+  var jobs = [chkDecks, chkAuth, chkLib, chkGoogle, chkTables, chkPublish];
+  Promise.all(jobs.map(function(f){
+    // One check falling over is a result, not a reason to lose the other five.
+    try{ return f().catch(function(e){ return {state:"bad", what:"A check", note:"This one broke: " + ((e && e.message) || e) + "."}; }); }
+    catch(e){ return Promise.resolve({state:"bad", what:"A check", note:"This one broke before it started."}); }
+  })).then(function(rows){
+    S.checks = rows; S.checked = new Date(); S.checking = false; render();
+  });
+}
+function checksPanel(){
+  var p = el("div",{class:"panel"},[
+    el("h3",{text:"Check the connections"}),
+    el("p",{text:"Everything outside this page that it leans on. Nothing here changes anything \u2014 it only asks."})
+  ]);
+  if(S.checks && S.checks.length){
+    var list = el("div",{class:"chks"});
+    S.checks.forEach(function(c){
+      list.appendChild(el("div",{class:"chk " + c.state},[
+        el("span",{class:"pip","aria-hidden":"true"}),
+        el("span",{class:"ct"},[ el("b",{text:c.what}), el("span",{text:c.note}) ])
+      ]));
+    });
+    p.appendChild(list);
+  }
+  p.appendChild(el("div",{class:"rowctl",style:"justify-content:flex-start;margin-top:14px"},[
+    el("button",{class:"btn " + (S.checks && S.checks.length ? "ghost" : "primary"), disabled: S.checking ? "disabled" : null, onclick:runChecks},
+      [S.checking ? "Asking\u2026" : (S.checks && S.checks.length) ? "Check again" : "Check the connections"]),
+    S.checked && !S.checking ? el("span",{class:"saveflag",text:"Last checked " + S.checked.toLocaleTimeString()}) : null
+  ]));
+  return p;
+}
+/* The address on the sign-in error. It rides along in the notices file, so saving it
+   is a publish like any other. */
+function contactPanel(){
+  var inp = el("input",{class:"text",type:"email",value:S.contact || "",placeholder:"you@school.org",
+    "aria-label":"Address for students who can't sign in",
+    oninput:function(ev){ S.contact = ev.target.value.trim(); }});
+  return el("div",{class:"panel"},[
+    el("h3",{text:"If a student is stuck"}),
+    el("p",{text:"Reporting a bad card needs an account, which is no help to someone who can't get one. Put an address here and anyone who hits a sign-in error gets a link that opens their own mail app, filled in with what went wrong. Leave it blank and no link appears, and no address is published."}),
+    el("div",{class:"field"},[ el("label",{text:"Address"}), inp ]),
+    el("div",{class:"rowctl",style:"justify-content:flex-start;margin-top:10px"},[
+      el("button",{class:"btn",disabled:S.busy?"disabled":null,onclick:function(){
+        var v = (S.contact || "").trim();
+        if(v && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return toast("That doesn't look like an email address");
+        publishNotices();
+      }},["Save it"])
+    ])
   ]);
 }
 function renderDesk(){
@@ -2154,6 +2303,9 @@ function renderDesk(){
       function(){ go("connect"); });
   act(I.user,   "Account & look", "Sign in, themes, and locking editing again.", function(){ go("who"); });
   stage.appendChild(acts);
+
+  stage.appendChild(checksPanel());
+  stage.appendChild(contactPanel());
 }
 
 function publishNotices(){
@@ -2163,6 +2315,7 @@ function publishNotices(){
   var payload = {
     version: 1,
     updated: new Date().toISOString().slice(0,10),
+    contact: (S.contact || "").trim() || undefined,
     notices: S.notices.filter(function(n){ return n.title || n.body; })
   };
   ghFetch(GH_NOTE_API + "?ref=" + GH_BRANCH)
@@ -5174,6 +5327,19 @@ function goBackAfterSignIn(){
   try{ location.hash = h.replace(/^#/, ""); }catch(e){ return false; }
   return routeHash();
 }
+/* Everything the person on the other end would otherwise have to ask for. It opens
+   their own mail app with it filled in — nothing is sent from here, and nothing about
+   them is collected anywhere. */
+function stuckMailto(){
+  var body = "I can't sign in to Quizletish.\n\n"
+    + "What it said: " + (S.authError || "(nothing)") + "\n"
+    + "When: " + new Date().toString() + "\n"
+    + "Page: " + location.origin + location.pathname + "\n"
+    + "Browser: " + navigator.userAgent + "\n";
+  return "mailto:" + S.contact
+    + "?subject=" + encodeURIComponent("Quizletish: I can't sign in")
+    + "&body=" + encodeURIComponent(body);
+}
 function signInFailed(msg){
   /* Read before cleanAuthUrl wipes it. Which of the three shapes came back is the
      whole diagnosis, and it used to be thrown away before anyone could look: every
@@ -5931,7 +6097,15 @@ function renderWho(){
       el("p",{text:"Sign in and your scores follow you to any device instead of living in one browser — and you can send decks you've made to the editor."})
     ]);
     if(S.authError){
-      acct.appendChild(el("p",{class:"err",style:"margin:0 0 13px",text:S.authError}));
+      /* Reporting a broken card needs an account, which is no use at all to someone
+         whose problem is that they can't get one. This is the one way out of that,
+         and it is why a sign-in that quietly stopped working could sit unreported for
+         three weeks. The link only appears once an address has been set. */
+      acct.appendChild(el("p",{class:"err",style:"margin:0 0 13px"},[
+        el("span",{text:S.authError}),
+        S.contact ? el("a",{class:"linkbtn",style:"display:inline-block;margin-top:8px",
+          href:stuckMailto(), text:"Tell whoever runs this"}) : null
+      ]));
     }
     if(S.providers.google){
       // Fetched up front rather than on the click. Loading it on the click meant the
@@ -6570,7 +6744,7 @@ function normalizeStore(raw){
    has written one, and a notice that can't be fetched must never hold up a deck. */
 fetch("notices.json", {cache:"no-store"})
   .then(function(r){ return r.ok ? r.json() : null; })
-  .then(function(raw){ S.notices = normalizeNotices(raw); maybeShowNotice(); })
+  .then(function(raw){ S.notices = normalizeNotices(raw); S.contact = noticeContact(raw); maybeShowNotice(); })
   .catch(function(){});
 
 fetch("decks.json", {cache:"no-store"})
