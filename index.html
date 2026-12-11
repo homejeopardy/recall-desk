@@ -5121,7 +5121,16 @@ function sbLoad(){
     tag.onload = function(){
       sbTried = true;
       try{
-        sb = window.supabase.createClient(SB_URL, SB_KEY, {auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:true}});
+        /* PKCE, not the implicit flow this defaulted to. The implicit flow asks for
+           the session itself to come back in the address bar, and it is the one being
+           retired; a client left on it gets handed a ?code= it has no idea what to do
+           with, finds no session, and says Google sent you back without finishing —
+           which is exactly the symptom, and says nothing about the cause.
+
+           Which flow is used is the client's decision, not the server's: on PKCE it
+           sends a challenge, is given a code, and exchanges it. So this is the right
+           way round whichever of the two the project would otherwise have offered. */
+        sb = window.supabase.createClient(SB_URL, SB_KEY, {auth:{flowType:"pkce", persistSession:true, autoRefreshToken:true, detectSessionInUrl:true}});
         resolve(sb);
       }catch(e){ reject(e); }
     };
@@ -5166,8 +5175,15 @@ function goBackAfterSignIn(){
   return routeHash();
 }
 function signInFailed(msg){
-  var m = /[?&]error_description=([^&]*)/.exec(location.search + location.hash);
+  /* Read before cleanAuthUrl wipes it. Which of the three shapes came back is the
+     whole diagnosis, and it used to be thrown away before anyone could look: every
+     one of them produced the same shrug of a sentence. */
+  var q = location.search + location.hash;
+  var m = /[?&#]error_description=([^&]*)/.exec(q);
+  var came = /[?&]code=/.test(q) ? "a one-time code" : /access_token=/.test(q) ? "a token" : /[?&#]error=/.test(q) ? "a refusal" : "";
+  try{ console.warn("Sign-in came back with " + (came || "nothing") + ": " + q.slice(0, 300)); }catch(e){}
   S.authError = msg || (m ? decodeURIComponent(m[1].replace(/\+/g, " "))
+    : came ? "Google sent back " + came + " this page couldn't use. Try once more — if it keeps happening, the sign-in settings need a look."
     : "Google sent you back without finishing the sign-in. Try once more.");
   cleanAuthUrl();
   S.view = "who";

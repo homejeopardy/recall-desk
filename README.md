@@ -299,6 +299,21 @@ every system of this kind has.
 
 ## Accounts
 
+**The Google round trip uses PKCE.** The client asks for a code challenge, is handed a
+one-time `?code=`, and exchanges it for a session. It used to run on supabase-js's old
+default, the implicit flow, where the session itself comes back in the address bar —
+and that is the flow being retired. A client left on it gets handed a code it has no
+idea what to do with: it finds no session, reports that Google sent you back without
+finishing, and says nothing about why. Which flow is used is the client's decision
+rather than the server's, so PKCE is the right way round whichever one the project
+would otherwise offer.
+
+When a sign-in does fail, the page now says which of the three shapes came back — a
+one-time code, a token, or a refusal — and writes the raw query to the console. That
+is the whole diagnosis, and it used to be wiped from the address bar before anyone
+could look at it.
+
+
 Sign-in is **Continue with Google** or **an email and password**, and it's
 optional — without it the app behaves as it always has, keeping scores in the browser.
 With it:
