@@ -716,6 +716,33 @@ body.editing .stage-head,body.editing .startbar,body.editing .testbar{padding-ri
 .actgrid .t{font-weight:600;font-size:14.5px;display:flex;align-items:center;gap:8px}
 .actgrid .t svg{color:var(--bad)}
 .actgrid .d{font-size:12.5px;color:var(--ink-soft);line-height:1.45}
+/* ---- the dashboard ----
+   Two columns wherever there is room. What is unpublished and what needs doing are
+   the two things anyone opens this page for, and stacking them pushed everything
+   else below the fold on a laptop. One column again on a phone, which is the only
+   width where the stack was ever right. */
+.deskgrid{display:grid;grid-template-columns:1fr;gap:16px;margin-bottom:20px;align-items:start}
+.deskgrid > .panel{margin-bottom:0;height:100%}
+@media (min-width:900px){ .deskgrid{grid-template-columns:1fr 1fr} }
+.deskgrid .deskwarn{margin:0;border:0;border-radius:0}
+.deskgrid .deskwarn button{padding-left:0;padding-right:0}
+.deskgrid .deskwarn button:hover{background:none;color:var(--bad)}
+/* A number worth reading is usually a number worth following. */
+button.stat{text-align:left;transition:background var(--t-quick)}
+button.stat:hover{background:var(--surface-2)}
+.stat .l.nm{text-transform:none;letter-spacing:0;font-family:var(--ui);font-size:11.5px;
+  color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The two panels nobody opens twice a term: folded, and one click from open. */
+.fold{border:1px solid var(--rule);border-radius:var(--r-lg);background:var(--surface);margin-bottom:12px}
+.fold > summary{list-style:none;cursor:pointer;padding:15px 20px;display:flex;align-items:center;gap:10px;
+  font-family:var(--read);font-size:18px;font-weight:600;border-radius:var(--r-lg)}
+.fold > summary::-webkit-details-marker{display:none}
+.fold > summary:hover{background:var(--surface-2)}
+.fold > summary .mk{margin-left:auto;font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--ink-faint);font-weight:400}
+.fold[open] > summary{border-bottom:1px solid var(--rule-soft);border-radius:var(--r-lg) var(--r-lg) 0 0}
+.fold .foldbody{padding:16px 20px 18px}
+.fold .foldbody > .panel{border:0;background:none;padding:0;margin:0;border-radius:0}
 
 /* ---- announcements ----
    A card over the page, once, with the page itself dimmed behind it. Deliberately
@@ -2175,8 +2202,8 @@ function runChecks(){
   });
 }
 function checksPanel(){
+  // No heading of its own: the fold it lives in is the heading.
   var p = el("div",{class:"panel"},[
-    el("h3",{text:"Check the connections"}),
     el("p",{text:"Everything outside this page that it leans on. Nothing here changes anything \u2014 it only asks."})
   ]);
   if(S.checks && S.checks.length){
@@ -2203,7 +2230,6 @@ function contactPanel(){
     "aria-label":"Address for students who can't sign in",
     oninput:function(ev){ S.contact = ev.target.value.trim(); }});
   return el("div",{class:"panel"},[
-    el("h3",{text:"If a student is stuck"}),
     el("p",{text:"Reporting a bad card needs an account, which is no help to someone who can't get one. Put an address here and anyone who hits a sign-in error gets a link that opens their own mail app, filled in with what went wrong. Leave it blank and no link appears, and no address is published."}),
     el("div",{class:"field"},[ el("label",{text:"Address"}), inp ]),
     el("div",{class:"rowctl",style:"justify-content:flex-start;margin-top:10px"},[
@@ -2215,12 +2241,25 @@ function contactPanel(){
     ])
   ]);
 }
+/* A panel that stays shut until it's wanted. render() rebuilds the whole stage, so
+   whether it is open has to live in S rather than in the element, or checking the
+   connections would snap it closed on its own result. */
+function foldPanel(key, title, mark, build){
+  var box = el("details",{class:"fold"},[
+    el("summary",{},[ el("span",{text:title}), mark ? el("span",{class:"mk",text:mark}) : null ]),
+    el("div",{class:"foldbody"},[ build() ])
+  ]);
+  if(S.folds && S.folds[key]) box.setAttribute("open","open");
+  box.addEventListener("toggle", function(){ (S.folds || (S.folds = {}))[key] = box.open; });
+  return box;
+}
 function renderDesk(){
   if(!S.canEdit) return go("home");
   var t = deckTrouble();
   var cards = 0;
   t.live.forEach(function(d){ cards += cardsOf(d).length; });
   var showing = S.notices.filter(noticeLive).length;
+  var next = upcoming(1)[0];
 
   stage.appendChild(el("div",{class:"stage-head"},[
     el("div",{},[
@@ -2250,10 +2289,8 @@ function renderDesk(){
     pub.appendChild(el("p",{class:"saveflag",style:"margin:12px 0 0",
       text:"This browser has no publishing key, so it can't write to GitHub yet."}));
   }
-  stage.appendChild(pub);
 
   // ---- anything left half-done ----
-  stage.appendChild(el("div",{class:"eyebrow",style:"margin-bottom:9px",text:"Worth a look"}));
   var warn = el("div",{class:"deskwarn"});
   var n = 0;
   if(t.blank){
@@ -2282,58 +2319,95 @@ function renderDesk(){
     subsRow.hidden = true;                      // until the count is actually back
     warn.appendChild(subsRow);
   }
-  var nothing = el("button",{class:"ok",onclick:function(){ go("home"); }},[
-    el("span",{class:"n",text:"\u2713"}),
-    el("span",{class:"w",html:"<b>Nothing needs you.</b> Every deck has cards, a date, and both sides filled in."}),
-    el("span",{class:"go"})
+  var needs = el("div",{class:"panel"},[
+    el("h3",{text: n ? "Worth a look" : "Nothing needs you"}),
+    el("p",{text: n
+      ? "Everything half-done, which is otherwise only visible by opening every deck in turn."
+      : "Every deck has cards, a date, and both sides filled in."}),
+    warn
   ]);
-  if(!n) warn.appendChild(nothing);
-  stage.appendChild(warn);
+  stage.appendChild(el("div",{class:"deskgrid"},[pub, needs]));
+
+  /* ---- numbers ----
+     Folders were in here and told nobody anything. What is actually wanted at a
+     glance is whether a notice is up and what the next quiz is, so those took the
+     two slots, and each number goes where it is about. */
+  function stat(value, label, cls, onclick){
+    var kids = [el("span",{class:"v mono" + (cls ? " " + cls : ""),text:value}),
+                el("span",{class:"l" + (label.nm ? " nm" : ""),text: label.nm || label})];
+    return onclick ? el("button",{class:"stat",onclick:onclick,title:label.nm || label},kids)
+                   : el("div",{class:"stat"},kids);
+  }
+  stage.appendChild(el("div",{class:"summary"},[
+    stat(String(t.live.length), "Decks", "", function(){ go("start"); }),
+    stat(String(cards), "Cards"),
+    stat(String(showing), "Notices up", showing ? "brass" : "", function(){ go("news"); }),
+    next ? stat(whenText(next.quiz), {nm: next.name || "Untitled deck"},
+                /^(soon|today)$/.test(whenClass(next.quiz)) ? "bad" : "",
+                function(){ openDeck(next.id); })
+         : stat("\u2014", "Next quiz", "", function(){ go("cal"); })
+  ]));
+
+  // ---- the rest of the levers, in the three groups they actually fall into ----
+  function act(ic, title, desc, fn){
+    return el("button",{onclick:fn},[
+      el("span",{class:"t"},[icon(ic,16), title]),
+      el("span",{class:"d",text:desc})
+    ]);
+  }
+  function group(title, items){
+    stage.appendChild(el("div",{class:"eyebrow",style:"margin:22px 0 9px",text:title}));
+    var g = el("div",{class:"actgrid"});
+    items.forEach(function(x){ if(x) g.appendChild(x); });
+    stage.appendChild(g);
+  }
+  var subsTile = isEditor()
+    ? act(I.cards, "Submitted", "Decks students have sent in for you to check.", function(){ go("subs"); })
+    : null;
+  group("Your class", [
+    act(I.flag, "Announce", showing
+      ? showing + (showing === 1 ? " notice is up over the page." : " notices are up over the page.")
+      : "A notice over the page, once each, for everyone.", function(){ go("news"); }),
+    subsTile,
+    act(I.cal, "Calendar", next ? "Next is " + (next.name || "a deck") + ", " + whenText(next.quiz) + "." : "Every quiz date in one month view.",
+        function(){ go("cal"); }),
+    act(I.print, "Print", "A deck or a whole folder as a plain list.", function(){ S.printFolder = null; go("print"); })
+  ]);
+  group("Decks", [
+    act(I.plus, "New deck", "A blank deck, filed wherever you like.", function(){ newDeck(""); }),
+    act(I.folder, "New folder", S.folders.length + (S.folders.length === 1 ? " folder so far. Folders can hold folders." : " folders so far. Folders can hold folders."),
+        function(){ newFolder(""); })
+  ]);
+  group("This site", [
+    act(I.link, "Publishing key", S.token ? "Connected. Check or replace the GitHub token." : "Not set up. This browser can't publish yet.",
+        function(){ go("connect"); }),
+    isOwner() ? act(I.user, "People", "Who can edit, and who can hand that out.", function(){ go("people"); }) : null,
+    act(I.user, "Account & look", "Sign in, themes, and locking editing again.", function(){ go("who"); })
+  ]);
 
   // Submissions are the one thing here that has to be asked for over the network, so
-  // the page is drawn without it and the row appears if there turn out to be any.
+  // the page is drawn without it and both places it belongs fill in if there are any.
   if(isEditor()){
     loadSubs().then(function(rows){
       var waiting = (rows || []).filter(function(r){ return r.status === "pending" || !r.status; });
-      if(!waiting.length || !subsRow || !subsRow.parentNode) return;
-      subsRow.className = "warn";
-      subsRow.hidden = false;
-      subsRow.querySelector(".n").textContent = String(waiting.length);
-      if(nothing.parentNode) nothing.remove();
+      if(!waiting.length) return;
+      if(subsRow && subsRow.parentNode){
+        subsRow.className = "warn";
+        subsRow.hidden = false;
+        subsRow.querySelector(".n").textContent = String(waiting.length);
+        var h = needs.querySelector("h3"), sub = needs.querySelector("p");
+        if(h && !n){ h.textContent = "Worth a look"; }
+        if(sub && !n){ sub.textContent = "Nothing half-done, but something is waiting."; }
+      }
+      if(subsTile && subsTile.parentNode){
+        subsTile.querySelector(".d").textContent =
+          waiting.length + (waiting.length === 1 ? " deck is waiting for you to check." : " decks are waiting for you to check.");
+      }
     }).catch(function(){});
   }
 
-  // ---- numbers ----
-  stage.appendChild(el("div",{class:"summary"},[
-    el("div",{class:"stat"},[el("span",{class:"v mono",text:String(t.live.length)}), el("span",{class:"l",text:"Decks"})]),
-    el("div",{class:"stat"},[el("span",{class:"v mono",text:String(cards)}), el("span",{class:"l",text:"Cards"})]),
-    el("div",{class:"stat"},[el("span",{class:"v mono",text:String(S.folders.length)}), el("span",{class:"l",text:"Folders"})]),
-    el("div",{class:"stat"},[el("span",{class:"v mono" + (showing ? " brass" : ""),text:String(showing)}), el("span",{class:"l",text:"Notices up"})])
-  ]));
-
-  // ---- the rest of the levers ----
-  stage.appendChild(el("div",{class:"eyebrow",style:"margin:24px 0 9px",text:"Everything else"}));
-  var acts = el("div",{class:"actgrid"});
-  function act(ic, title, desc, fn){
-    acts.appendChild(el("button",{onclick:fn},[
-      el("span",{class:"t"},[icon(ic,16), title]),
-      el("span",{class:"d",text:desc})
-    ]));
-  }
-  act(I.plus,   "New deck",    "A blank deck, filed wherever you like.", function(){ newDeck(""); });
-  act(I.folder, "New folder",  "Folders can hold folders.", function(){ newFolder(""); });
-  act(I.flag,   "Announce",    "A notice over the page, once each, for everyone.", function(){ go("news"); });
-  act(I.cal,    "Calendar",    "Every quiz date in one month view.", function(){ go("cal"); });
-  act(I.print,  "Print",       "A deck or a whole folder as a plain list.", function(){ S.printFolder = null; go("print"); });
-  if(isEditor()) act(I.cards, "Submitted", "Decks students have sent in for you to check.", function(){ go("subs"); });
-  if(isOwner())  act(I.user,  "People",    "Who can edit, and who can hand that out.", function(){ go("people"); });
-  act(I.link,   "Publishing key", S.token ? "Connected. Check or replace the GitHub token." : "Not set up. This browser can't publish yet.",
-      function(){ go("connect"); });
-  act(I.user,   "Account & look", "Sign in, themes, and locking editing again.", function(){ go("who"); });
-  stage.appendChild(acts);
-
-  stage.appendChild(checksPanel());
-  stage.appendChild(contactPanel());
+  stage.appendChild(foldPanel("checks", "Check the connections", "rarely needed", checksPanel));
+  stage.appendChild(foldPanel("contact", "If a student is stuck", S.contact ? "set" : "not set", contactPanel));
 }
 
 function publishNotices(){

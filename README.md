@@ -266,7 +266,10 @@ around 980px wide, which is exactly what it did to the home page's sign-in corne
 `.startbar` and `.testbar` were given the gutter as well. On a phone the label drops and
 only the mark is left.
 
-It holds three things:
+**The two things you came for sit side by side**, in a two-column row wherever there is
+room for one — one column again under 900px, which is the only width where stacking
+them was ever right. Stacked at every width, they pushed everything else below the fold
+on a laptop:
 
 - **Whether anything is unpublished**, with Publish and Discard right there, and a word
   if this browser has no publishing key.
@@ -275,11 +278,24 @@ It holds three things:
   no cards at all, decks whose quiz has been and gone and aren't filed away, decks with
   no quiz date, and decks students have sent in. Each row says how many and takes you
   to it; the archive row does the filing itself. Nothing wrong, and it says so.
-- **Everything else** — new deck, new folder, announce, calendar, print, submitted,
-  people, the publishing key, and the account page.
+
+**Then four numbers, each of which goes where it is about.** Decks, cards, how many
+notices are up, and the next quiz — the deck's name under its own countdown, in red
+inside a week. Folders used to hold one of those slots and told nobody anything.
+
+**Then everything else, in the three groups it actually falls into** rather than nine
+identical tiles in a row: *Your class* (announce, submitted, calendar, print), *Decks*
+(new deck, new folder) and *This site* (the publishing key, people, the account page).
+Several of the tiles say what is actually true rather than what they do in general —
+how many notices are up, how many decks are waiting, what the next quiz is.
+
+**The two panels nobody opens twice a term are folded away**: the connection check and
+the stuck-student address, each one click from open. Whether a fold is open lives in
+`S.folds` rather than in the element, because `render()` rebuilds the whole stage —
+otherwise checking the connections would snap the panel shut on its own result.
 
 Submissions are the one count that has to be asked for over the network, so the page is
-drawn without it and that row appears only if there turn out to be any.
+drawn without it; the row and the tile both fill in if there turn out to be any.
 
 A student has none of this: the button is hidden, the gutters aren't applied, and
 `/dashboard` bounces them home.
