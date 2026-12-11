@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quizletish</title>
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<!-- Every deck here has a real address — /english/mechanics-11 — and GitHub Pages has
+     no file by that name, so it serves this page instead. It hands the address to the
+     app as "/?p=…", which the first script in index.html turns straight back into the
+     path it came from. The query string is carried as "q" so a sign-in coming back on
+     a deck's address doesn't lose its code. replace() rather than assign(), so this
+     bounce leaves nothing in the history to go Back into. -->
+<script>
+(function(){
+  var l = location;
+  var to = "/?p=" + encodeURIComponent(l.pathname || "/")
+    + (l.search ? "&q=" + encodeURIComponent(l.search.slice(1)) : "")
+    + l.hash;
+  try{ l.replace(to); }catch(e){ l.href = to; }
+})();
+</script>
+<style>
+  html{color-scheme:light dark}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;background:#EFE9DE;color:#14110D;
+       font:400 16px/1.5 ui-serif,Georgia,serif;text-align:center;padding:30px}
+  a{color:#A8321F}
+  @media (prefers-color-scheme:dark){ body{background:#151310;color:#EDE6D8} a{color:#DC7159} }
+</style>
+</head>
+<body>
+<!-- Only ever seen if scripting is off, or if the bounce itself fails. -->
+<p>Taking you to <a href="/">Quizletish</a>…</p>
+</body>
+</html>

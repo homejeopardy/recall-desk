@@ -46,15 +46,44 @@ a dashboard — what's due with countdowns, a Review button, how much of everyth
 mastered, and every deck as a card.
 
 Arriving at the bare address lands on home, **unless you were studying a deck within the
-last twelve hours**, in which case it reopens that. A shared `#deck=` link always wins
-over both.
+last twelve hours**, in which case it reopens that — replacing the address rather than
+stacking on it, so Back doesn't bounce you straight back into the deck. A shared deck
+link always wins over both.
 
 ## Links, review, offline
 
-**Links.** Every deck has one: the **Link** button on a deck copies
-`…/#deck=<id>`, which opens straight into it — handy for "study this before Tuesday".
-`#folder=<id>`, `#cal` and `#review` work too, a folder or deck name works in place of
-the id, and the back button behaves.
+**Links.** Every deck has a real address, spelled out by the folders it sits in:
+`quizletish.catherine-crump.com/english/mechanics-x`. A folder has its own —
+`/english`, `/old/old-mechanics` — and four pages have a word to themselves:
+`/calendar`, `/review`, `/announcements`, `/dashboard`. The **Link** button on a deck
+copies its address. Typing one doesn't have to be exact: capitals, accents and a
+trailing slash are all forgiven, and if only the last word matches — a deck that has
+since been renamed or moved — it still opens, and the address bar is corrected to where
+the deck lives now. An address with nothing at it says so and shows everything instead.
+
+Nothing on the server knows about any of these paths, and nothing needs to: GitHub Pages
+answers an unknown one with `404.html`, which bounces to `/?p=<path>`, and the first
+script in the page's head puts the real address back with `replaceState` before the app
+or the Supabase client has read anything. It carries the query string along as `q`, so a
+sign-in coming back on a deck's address doesn't lose its one-time code — though it
+shouldn't have to, because Google is always sent back to the front page and the deck you
+came in on is held in `sessionStorage` instead. One redirect address to allow rather than
+one per deck.
+
+Addresses are built by `urlSlug()`, which is deliberately *not* the `slug()` that files
+your scores: that one has to keep answering the same for a name it has already saved
+progress under. `urlSlug()` folds the accents in first (Español is `espanol`, not
+`espa-ol`) and returns nothing at all for a name with no Latin letters in it, which sends
+普通话's deck to its id rather than to a row of dashes. Two decks with the same name in
+the same folder share an address and the first one wins; a folder called `calendar`,
+`review`, `announcements`, `dashboard` or `editor` is the one name the scheme can't
+spell.
+
+**The old `#deck=<id>` links still work.** `#folder=`, `#cal`, `#notices`, `#dashboard`
+and `#review` too. They are honoured once and swapped for the path they mean, so a link
+sent last term opens the deck and leaves a modern address behind it — which is also why
+the ids stay in `decks.json`. The back button behaves throughout: the app moves with
+`pushState`, so anything arriving at `popstate` is the reader's own navigation.
 
 **Review** gathers the shaky cards from *every* deck instead of one at a time, which is
 what you actually want the night before three quizzes. It ranks by how wrong you've been
@@ -230,7 +259,7 @@ for it. A clean hit still carries you along.
 ## The dashboard
 
 With editing unlocked, a **Dashboard** button sits in the top right of every page
-(`#dashboard` too). It is fixed to the corner rather than put in a header, because
+(`/dashboard` too). It is fixed to the corner rather than put in a header, because
 there isn't one — each view draws its own heading row — so every one of those rows is
 given a matching gutter. Without it the button lands on top of a view's own buttons at
 around 980px wide, which is exactly what it did to the home page's sign-in corner until
@@ -253,11 +282,11 @@ Submissions are the one count that has to be asked for over the network, so the 
 drawn without it and that row appears only if there turn out to be any.
 
 A student has none of this: the button is hidden, the gutters aren't applied, and
-`#dashboard` bounces them home.
+`/dashboard` bounces them home.
 
 ## Announcements
 
-**Announce**, in a deck's header when editing is unlocked (or `#notices`), writes a card
+**Announce**, in a deck's header when editing is unlocked (or `/announcements`), writes a card
 that goes up over the page the next time anyone opens the site. Each person sees a given
 notice once; dismissing it — the button, Escape, or clicking the dimmed page — remembers
 it on that device and it never comes back. Deliberately a pop-up rather than a banner,
@@ -376,8 +405,8 @@ database rather than by JavaScript anyone can read, which makes it the first rea
 the app has had.
 
 The password still works, as a way back in if the account route ever fails — the project
-being unreachable, or an account that hasn't been given the editor flag. Add `#editor`
-to the site's address and the box reappears. It shows on its own if the sign-in service
+being unreachable, or an account that hasn't been given the editor flag. Add `/editor`
+or `#editor` to the site's address and the box reappears. It shows on its own if the sign-in service
 can't be reached at all.
 
 **Publishing still needs the GitHub token** — the decks live in `decks.json` in this repo,

@@ -9,18 +9,35 @@
 (function(){try{var P="cc-handoff:",n=window.name;if(n.indexOf(P)!==0)return;window.name="";
 var d=JSON.parse(n.slice(P.length));for(var k in d)if(localStorage.getItem(k)===null)localStorage.setItem(k,d[k]);}catch(e){}})();
 </script>
+<script>
+/* A deck's address is a path — /english/mechanics-11 — and GitHub Pages has no such
+   file, so it answers with 404.html, which bounces straight back here as
+   "/?p=/english/mechanics-11". Put the real address back before anything reads it:
+   this runs ahead of the app, ahead of the Supabase client, and leaves no entry in
+   the history, so the bounce is invisible and Back still works. */
+(function(){try{
+  if(location.search.indexOf("p=") < 0) return;
+  var u = new URL(location.href), p = u.searchParams.get("p");
+  if(!p || p.charAt(0) !== "/" || p.charAt(1) === "/") return;   // same-site paths only
+  u.searchParams.delete("p");
+  var inner = u.searchParams.get("q");                            // the bounced query
+  u.searchParams.delete("q");
+  var rest = inner ? "?" + inner : (u.searchParams.toString() ? "?" + u.searchParams.toString() : "");
+  history.replaceState(null, "", p + rest + location.hash);
+}catch(e){}})();
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Quizletish</title>
 <meta name="description" content="Term drills for a law course — flashcards, multiple choice, typed recall, and timed matching.">
 <meta name="color-scheme" content="light dark">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" href="/manifest.webmanifest">
 <!-- The browser's own chrome, in the brand's two backgrounds. -->
 <meta name="theme-color" content="#EFE9DE" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#151310" media="(prefers-color-scheme: dark)">
 <!-- iPhones ignore the manifest's icon and will otherwise put a screenshot of
      the page on the home screen. They also will not take an SVG. -->
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="/icon.svg">
 <!-- The mark again at 32px, down to two rules: three of them close up into a smudge
      by the time a browser has drawn the tab at 16 across. No backing square: a tab
      strip can be any colour, and a cream tile sitting behind the card read as a white
@@ -2068,7 +2085,7 @@ function deskWarnRow(kind, count, text, go2){
    a green light it hasn't earned. */
 var SB_TABLES = ["profiles","progress","submissions","reports","editor_keys","invites"];
 function chkDecks(){
-  return fetch("decks.json", {cache:"no-store"}).then(function(r){
+  return fetch("/decks.json", {cache:"no-store"}).then(function(r){
     return r.ok
       ? {state:"ok", what:"The cards", note:"decks.json answered. This is the only one of these a student needs in order to study."}
       : {state:"bad", what:"The cards", note:"decks.json came back " + r.status + ". Nobody can study until that is sorted."};
@@ -2102,7 +2119,7 @@ function chkGoogle(){
     if(c.auth.flowType !== "pkce"){
       return {state:"bad", what:"Sign in with Google", note:"This page is set to the implicit flow \u2014 the one that broke before. It can't use the code Google sends back. It should be pkce."};
     }
-    return c.auth.signInWithOAuth({provider:"google", options:{redirectTo: location.origin + location.pathname, skipBrowserRedirect:true}})
+    return c.auth.signInWithOAuth({provider:"google", options:{redirectTo: location.origin + "/", skipBrowserRedirect:true}})
       .then(function(r){
         if(r.error || !(r.data && r.data.url)) return {state:"bad", what:"Sign in with Google", note:"Supabase wouldn't build a hand-off: " + ((r.error && r.error.message) || "no address came back") + "."};
         var u; try{ u = new URL(r.data.url); }catch(e){ return {state:"bad", what:"Sign in with Google", note:"The hand-off address didn't make sense."}; }
@@ -2653,42 +2670,121 @@ function renderSoon(){
 
 /* ============================ views ============================ */
 /* ---- links you can send someone ----
-   #deck=<id|slug>, #folder=<id|slug>, #cal, #review. The id never changes, so that is
-   what gets copied; a slug is accepted too, for a link typed by hand. */
+   A deck lives at the address its folders spell out — /english/mechanics-11 — and a
+   folder at its own — /english. Four pages have a word to themselves: /calendar,
+   /review, /announcements, /dashboard, so a folder called any of those four is the
+   one name the scheme can't spell. Two decks with the same name in the same folder
+   share an address and the first one wins; anywhere else they're already distinct.
+
+   GitHub Pages has never heard of any of these paths, so 404.html bounces an unknown
+   one to "/?p=<path>" and the first script in the head puts the real address back
+   before anything has read it. Old #deck=<id> links still work: they are swapped for
+   a path on arrival, which is also why the ids stay in the deck file. */
 var hashBusy = false;
-function deckSlug(d){ return slug(d.name) || d.id; }
+var VIEW_PATHS = {calendar:"cal", review:"review", announcements:"news", dashboard:"desk", editor:"who"};
+var PATH_VIEWS = {cal:"/calendar", review:"/review", news:"/announcements", desk:"/dashboard"};
+/* An address is not a storage key: slug() has to keep answering the same for a name
+   it has already filed scores under, so the one that writes addresses is its own.
+   It folds the accents in first — Espa\u00f1ol is "espanol", not "espa-ol" — and
+   returns nothing at all for a name with no Latin letters in it, which is what sends
+   \u666e\u901a\u8bdd's deck to its id instead of to a row of dashes. */
+function urlSlug(n){
+  var t = String(n || "");
+  try{ t = t.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }catch(e){}
+  return t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+function deckSlug(d){ return urlSlug(d.name) || d.id; }
+function folderSlugs(id){
+  return folderPath(id).map(function(f){ return urlSlug(f.name) || f.id; }).join("/");
+}
+function deckUrl(d){
+  if(!d) return "/";
+  var base = d.folder ? folderSlugs(d.folder) : "";
+  return "/" + (base ? base + "/" : "") + deckSlug(d);
+}
+function folderUrl(id){ var p = folderSlugs(id); return p ? "/" + p : "/"; }
+// Trailing slash, leading slash and case are all forgiven; a typed address shouldn't
+// have to be exact to work.
+function tidyPath(p){
+  var out = String(p || "");
+  try{ out = decodeURIComponent(out); }catch(e){}
+  return out.replace(/^\/+|\/+$/g, "").toLowerCase();
+}
 function findDeck(key){
   key = decodeURIComponent(key || "");
   for(var i=0;i<S.decks.length;i++) if(S.decks[i].id === key) return S.decks[i];
-  for(i=0;i<S.decks.length;i++) if(deckSlug(S.decks[i]) === slug(key)) return S.decks[i];
+  for(i=0;i<S.decks.length;i++) if(deckSlug(S.decks[i]) === urlSlug(key)) return S.decks[i];
   return null;
 }
 function findFolder(key){
   key = decodeURIComponent(key || "");
   for(var i=0;i<S.folders.length;i++) if(S.folders[i].id === key) return S.folders[i];
-  for(i=0;i<S.folders.length;i++) if(slug(S.folders[i].name) === slug(key)) return S.folders[i];
+  for(i=0;i<S.folders.length;i++) if(urlSlug(S.folders[i].name) === urlSlug(key)) return S.folders[i];
   return null;
 }
-function setHash(h){
-  if(location.hash.slice(1) === h) return;
+function deckByPath(p){
+  for(var i=0;i<S.decks.length;i++) if(tidyPath(deckUrl(S.decks[i])) === p) return S.decks[i];
+  return null;
+}
+function folderByPath(p){
+  for(var i=0;i<S.folders.length;i++) if(tidyPath(folderUrl(S.folders[i].id)) === p) return S.folders[i];
+  return null;
+}
+/* Set just before a move that should overwrite the current address rather than stack
+   a new one on top of it — picking the reader's last deck back up at boot, which is
+   not somewhere they asked to go and must not be something Back lands on. */
+var navOnce = null;
+function setPath(p){
+  var want = (String(p || "/").charAt(0) === "/" ? p : "/" + p);
+  var how = navOnce === "replace" ? "replaceState" : "pushState";
+  navOnce = null;
+  if(location.pathname === want && !location.hash) return;
   hashBusy = true;
-  try{ location.hash = h; }catch(e){}
+  try{ history[how](null, "", want + location.search); }catch(e){}
   setTimeout(function(){ hashBusy = false; }, 0);
 }
-function deckLink(d){ return location.origin + location.pathname + "#deck=" + d.id; }
+// An old #hash that has just been honoured: taken out of the bar so the path it
+// turned into is the only address left.
+function dropHash(){
+  if(!location.hash) return;
+  hashBusy = true;
+  try{ history.replaceState(null, "", location.pathname + location.search); }catch(e){}
+  setTimeout(function(){ hashBusy = false; }, 0);
+}
+function deckLink(d){ return location.origin + deckUrl(d); }
 // Returns true when the address bar asked for something and we went there.
+function routePath(){
+  if(authReturning()) return false;
+  var raw = tidyPath(location.pathname);
+  if(!raw || raw === "index.html") return false;              // the front page
+  var seg = raw.split("/");
+  if(seg.length === 1 && VIEW_PATHS[seg[0]]){
+    var v = VIEW_PATHS[seg[0]];
+    if(v === "review"){ if(!startReview()) go("start"); return true; }
+    go(v); return true;
+  }
+  var d = deckByPath(raw);
+  if(d){ openDeck(d.id); return true; }
+  var f = folderByPath(raw);
+  if(f){ openFolder(f.id); return true; }
+  /* A renamed deck, a moved one, or an address typed from memory: the last word on
+     its own is enough to find it, and opening it rewrites the bar to where it lives
+     now rather than leaving a wrong path sitting there. */
+  var last = seg[seg.length - 1];
+  d = findDeck(last); if(d){ openDeck(d.id); return true; }
+  f = findFolder(last); if(f){ openFolder(f.id); return true; }
+  return false;
+}
 function routeHash(){
   var h = location.hash.slice(1);
   if(!h || h === "editor" || h.indexOf("access_token") > -1 || h.indexOf("error=") > -1) return false;
   var m = /^deck=(.+)$/.exec(h);
-  if(m){ var d = findDeck(m[1]); if(d){ openDeck(d.id); return true; } return false; }
+  if(m){ var d = findDeck(m[1]); if(d){ dropHash(); openDeck(d.id); return true; } return false; }
   m = /^folder=(.+)$/.exec(h);
-  if(m){ var f = findFolder(m[1]); if(f){ openFolder(f.id); return true; } return false; }
-  if(h === "home"){ go("start"); return true; }
-  if(h === "cal"){ go("cal"); return true; }
-  if(h === "notices"){ go("news"); return true; }
-  if(h === "dashboard"){ go("desk"); return true; }
-  if(h === "review"){ startReview(); return true; }
+  if(m){ var f = findFolder(m[1]); if(f){ dropHash(); openFolder(f.id); return true; } return false; }
+  var word = {home:"start", cal:"cal", notices:"news", dashboard:"desk"};
+  if(word[h]){ dropHash(); go(word[h]); return true; }
+  if(h === "review"){ dropHash(); if(!startReview()) go("start"); return true; }
   return false;
 }
 function go(view){
@@ -2697,16 +2793,17 @@ function go(view){
   // you return to "check your email" from last time with no obvious way past it.
   if(view !== "who" && view !== "connect"){ S.mailCheck = null; S.mailDraft = null; S.authError = null; }
   if((view === "home" || view === "folder") && !S.session && S.incoming) applyIncoming();
-  if(view === "cal") setHash("cal");
-  else if(view === "start") setHash("home");
-  else if(view === "home" && deck()) setHash("deck=" + deck().id);
+  if(PATH_VIEWS[view]) setPath(PATH_VIEWS[view]);
+  else if(view === "start") setPath("/");
+  else if(view === "home" && deck()) setPath(deckUrl(deck()));
+  else if(view === "folder" && folderById(S.folderId)) setPath(folderUrl(S.folderId));
   S.view = view; render(); window.scrollTo(0,0);
 }
 function openDeck(id){
   shutRail();
   S.deckId = id; S.session = null; S.view = "home";
   markSeen(); S.firstVisit = false; rememberDeck(id);
-  var dd = deck(); if(dd) setHash("deck=" + dd.id);
+  var dd = deck(); if(dd) setPath(deckUrl(dd));
   var d = deck(); if(d && d.folder) openPath(d.folder);
   renderRail(); render(); window.scrollTo(0,0);
 }
@@ -2718,7 +2815,7 @@ function openPath(folderId){
 function openFolder(id){
   shutRail();
   S.folderId = id; S.session = null; S.view = "folder";
-  setHash("folder=" + id);
+  setPath(folderUrl(id));
   openPath(id);
   renderRail(); render(); window.scrollTo(0,0);
 }
@@ -5613,16 +5710,20 @@ function cleanAuthUrl(){
   var h = /access_token=|[?&]error=/.test(location.hash) ? "" : location.hash;
   try{ history.replaceState(null, "", location.pathname + h); }catch(e){}
 }
-// Where they were when they left, so signing in doesn't dump them on the front page.
+/* Where they were when they left, so signing in doesn't dump them on the front page.
+   Google is always sent back to the front page itself — one address to allow rather
+   than one per deck — so the deck they came in on has to be held here. */
 function rememberWhere(){
-  try{ sessionStorage.setItem(BACK_KEY, location.hash || ""); }catch(e){}
+  try{ sessionStorage.setItem(BACK_KEY, location.pathname + location.hash); }catch(e){}
 }
 function goBackAfterSignIn(){
-  var h = null;
-  try{ h = sessionStorage.getItem(BACK_KEY); sessionStorage.removeItem(BACK_KEY); }catch(e){}
-  if(!h) return false;
-  try{ location.hash = h.replace(/^#/, ""); }catch(e){ return false; }
-  return routeHash();
+  var where = null;
+  try{ where = sessionStorage.getItem(BACK_KEY); sessionStorage.removeItem(BACK_KEY); }catch(e){}
+  if(!where || where === "/") return false;
+  hashBusy = true;
+  try{ history.replaceState(null, "", where); }catch(e){ return false; }
+  setTimeout(function(){ hashBusy = false; }, 0);
+  return routePath() || routeHash();
 }
 /* Everything the person on the other end would otherwise have to ask for. It opens
    their own mail app with it filled in — nothing is sent from here, and nothing about
@@ -5996,13 +6097,17 @@ function weakEverywhere(limit){
   out.sort(function(a,b){ return b.score - a.score; });
   return out.slice(0, limit || 20);
 }
+/* Answers whether it actually started. Arriving on /review from a cold load is the
+   one caller with nothing drawn yet, and an early return there used to leave the
+   reader looking at "Loading decks…" for good. */
 function startReview(){
   shutRail();
   var items = weakEverywhere(20);
-  if(!items.length) return toast("Nothing needs reviewing — go and enjoy yourself");
+  if(!items.length){ toast("Nothing needs reviewing — go and enjoy yourself"); return false; }
   S.session = {mode:"review", items: shuffled(items), i:0, answer:null, correct:0};
-  setHash("review");
+  setPath("/review");
   S.view = "review"; render(); window.scrollTo(0,0);
+  return true;
 }
 function renderReview(){
   var s = S.session;
@@ -6417,7 +6522,7 @@ function renderWho(){
         sbLoad()
           .then(function(c){
             return c.auth.signInWithOAuth({provider:"google",
-              options:{redirectTo: location.origin + location.pathname}});
+              options:{redirectTo: location.origin + "/"}});
           })
           .then(function(res){
             // A refusal comes back in the result rather than thrown, and this used to
@@ -6518,7 +6623,7 @@ function renderWho(){
             .then(function(c){
               return making
                 ? c.auth.signUp({email:addr, password:pw,
-                    options:{emailRedirectTo: location.origin + location.pathname}})
+                    options:{emailRedirectTo: location.origin + "/"}})
                 : c.auth.signInWithPassword({email:addr, password:pw});
             })
             .then(function(res){
@@ -6655,7 +6760,7 @@ function renderWho(){
     ])
   ]));
 
-  var locked = /(^|[#&?])editor\b/.test(location.hash + location.search);
+  var locked = /(^|[#&?\/])editor\b/.test(location.pathname + location.hash + location.search);
   if(locked || !S.providers) wrap.appendChild(editorPanel);
   wrap.appendChild(errBox);
   stage.appendChild(wrap);
@@ -7039,12 +7144,12 @@ function normalizeStore(raw){
 
 /* Best-effort and quite separate from the decks: no file yet simply means nobody
    has written one, and a notice that can't be fetched must never hold up a deck. */
-fetch("notices.json", {cache:"no-store"})
+fetch("/notices.json", {cache:"no-store"})
   .then(function(r){ return r.ok ? r.json() : null; })
   .then(function(raw){ S.notices = normalizeNotices(raw); S.contact = noticeContact(raw); maybeShowNotice(); })
   .catch(function(){});
 
-fetch("decks.json", {cache:"no-store"})
+fetch("/decks.json", {cache:"no-store"})
   .then(function(r){ if(!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
   .then(function(raw){
     S.published = normalizeStore(raw);
@@ -7065,10 +7170,19 @@ fetch("decks.json", {cache:"no-store"})
     // Unless a sign-in is mid-flight: the two arrive in either order, and the decks
     // landing second must not quietly replace the page explaining what went wrong.
     if(S.view === "who"){ render(); }
-    else if(!routeHash()){
-      var back = recentDeck();
-      if(back) openDeck(back.id);
-      else { S.view = "start"; setHash("home"); render(); }
+    else if(!routePath() && !routeHash()){
+      /* An address was asked for and there is nothing at it — a deck renamed since
+         the link was sent, or a path typed wrong. Say so and show everything, rather
+         than opening some other deck and leaving them to wonder. */
+      var asked = tidyPath(location.pathname);
+      if(asked && asked !== "index.html"){
+        S.view = "start"; navOnce = "replace"; setPath("/"); render();
+        toast("Nothing at that address — here is everything instead");
+      } else {
+        var back = recentDeck();
+        if(back){ navOnce = "replace"; openDeck(back.id); }
+        else { S.view = "start"; setPath("/"); render(); }
+      }
     }
     maybeShowNotice();                   // whichever of the two files lands last
   })
@@ -7091,7 +7205,7 @@ function applyIncoming(){
 }
 function pollPublished(){
   if(document.hidden || !S.ready || S.loadError) return;
-  fetch("decks.json", {cache:"no-store"})
+  fetch("/decks.json", {cache:"no-store"})
     .then(function(r){ return r.ok ? r.json() : null; })
     .then(function(raw){
       if(!raw) return;
@@ -7115,6 +7229,11 @@ function pollPublished(){
     })
     .catch(function(){});
 }
+/* Back and forward. pushState doesn't fire popstate, so anything arriving here is
+   the reader's own navigation; hashchange stays for the old links. */
+window.addEventListener("popstate", function(){
+  if(!routePath() && !routeHash()) go("start");
+});
 window.addEventListener("hashchange", function(){
   if(hashBusy) return;                       // our own update, not the reader's
   if(!routeHash() && !location.hash) { S.view = "home"; render(); }
@@ -7125,7 +7244,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
   if(/[?&]nosw\b/.test(location.search)){
     navigator.serviceWorker.getRegistrations().then(function(rs){
       // only this app's worker: other sites share this address
-      var mine = new URL("./", location.href).href;
+      var mine = new URL("/", location.href).href;
       return Promise.all(rs.filter(function(r){ return r.scope === mine; }).map(function(r){ return r.unregister(); }));
     }).then(function(){
       // clear the stored copies from here too: the worker is already gone by now
@@ -7133,7 +7252,7 @@ if("serviceWorker" in navigator && location.protocol !== "file:"){
     }).then(function(){ toast("Offline support switched off"); });
   } else {
     window.addEventListener("load", function(){
-      navigator.serviceWorker.register("sw.js").catch(function(){});
+      navigator.serviceWorker.register("/sw.js").catch(function(){});
     });
   }
 }

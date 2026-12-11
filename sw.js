@@ -7,8 +7,8 @@
    - fonts are cache-first, since they never change and are the slow part.
    - nothing else is touched: the GitHub and Supabase APIs always go to the network,
      and a failed call stays a failed call rather than becoming a stale success. */
-var VERSION = 'quizletish-v1';
-var SHELL = ['./', './index.html', './decks.json'];
+var VERSION = 'quizletish-v2';
+var SHELL = ['/', '/index.html', '/decks.json'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(VERSION).then(function (c) {
@@ -77,7 +77,11 @@ self.addEventListener('fetch', function (e) {
       return res;
     }).catch(function () {
       return caches.match(req).then(function (hit) {
-        return hit || caches.match('./index.html');
+        /* Every deck has its own path now, and no two of them are a file on the
+           server. Offline, a path has nothing of its own in the cache, so any
+           navigation falls back to the app itself, which then reads the address
+           and opens the deck. */
+        return hit || caches.match('/index.html');
       });
     })
   );
