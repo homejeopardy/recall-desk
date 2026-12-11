@@ -247,6 +247,74 @@
           "pos": "noun"
         }
       ]
+    },
+    {
+      "id": "dbbdq7pg3u",
+      "name": "Mechanics XI",
+      "subject": "Did you learn roman numerals?",
+      "folder": "f56mcnn0z5",
+      "createdAt": 1797013291327,
+      "kind": "vocab",
+      "cards": [
+        {
+          "id": "cbbdq7wtfc",
+          "term": "conjure",
+          "def": "to make something appear as if by magic",
+          "def2": "to bring an image to mind",
+          "pos2": "verb",
+          "pos": "verb"
+        },
+        {
+          "id": "cbbvtvb7it",
+          "term": "contrite",
+          "def": "feeling and showing a deep remorse or regret",
+          "pos": "adjective"
+        },
+        {
+          "id": "cbbx2wgiqk",
+          "term": "elicit",
+          "def": "to bring forth a response, reaction or piece of information",
+          "pos": "verb"
+        },
+        {
+          "id": "cbbxllgt6s",
+          "term": "garner",
+          "def": "to gather or collect",
+          "pos": "verb"
+        },
+        {
+          "id": "cbby32q3eo",
+          "term": "improbable",
+          "def": "unlikely to happen or be true but still possible",
+          "pos": "adjective"
+        },
+        {
+          "id": "cbbyl37etf",
+          "term": "legitimate",
+          "def": "being exactly as intended or presented",
+          "def2": "good, impressive, capable of success",
+          "pos2": "noun",
+          "pos": "noun"
+        },
+        {
+          "id": "cbbz3auxwg",
+          "term": "nostalgia",
+          "def": "a somewhat sad pleasure in recalling what no longer exists",
+          "pos": "noun"
+        },
+        {
+          "id": "cbbznxe72x",
+          "term": "reprehensible",
+          "def": "deserving blame or criticism because something is morally \nwrong or harmful",
+          "pos": "adjective"
+        },
+        {
+          "id": "cbc07yb52r",
+          "term": "abhorrent",
+          "def": "causing or feeling extreme disgust or revulsion",
+          "pos": "adjective"
+        }
+      ]
     }
   ]
 }
