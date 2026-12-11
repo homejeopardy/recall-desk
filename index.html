@@ -518,6 +518,16 @@ input.text:focus{border-color:var(--ink);outline:none}
    toast is moved with translate, which composes with it instead of replacing it. */
 @keyframes toast-in{from{opacity:0;translate:0 12px}to{opacity:1;translate:0 0}}
 .toast.out{opacity:0;translate:0 10px;transition:opacity var(--t-quick) ease,translate var(--t-quick) ease}
+/* Sits where the toast sits, but waits to be answered: it's a question, and it is
+   asked over whichever view the sign-in dropped the reader back onto. */
+.carrybar{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:51;
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:min(560px,calc(100vw - 28px));
+  background:var(--surface);color:var(--ink);border:2px solid var(--ink);border-radius:var(--r-lg);
+  padding:12px 14px;box-shadow:4px 4px 0 var(--rule);animation:toast-in var(--t-move) var(--ease)}
+.carrybar p{margin:0;font-size:13.5px;flex:1 1 220px;min-width:0}
+.carrybar .rowctl{gap:8px;flex:none}
+.motion-off .carrybar,.motion-low .carrybar{animation:none}
+@media (max-width:520px){ .carrybar{left:14px;right:14px;transform:none;max-width:none} }
 
 /* ---- sign-in / publishing ---- */
 .signin{max-width:460px;margin:0 auto}
@@ -1645,7 +1655,7 @@ function whoLine(){
   // what unlocked editing, with no account behind it.
   if(S.user) return whoName(S.user) + (isOwner() ? " (owner)" : isEditor() ? " (editor)" : "");
   if(S.canEdit) return "Editing as ADMIN" + (S.token ? " · can publish" : " · publishing not set up");
-  return S.who ? "Studying as " + S.who + " · this browser only" : "Not signed in · scores stay on this device";
+  return S.who ? "Studying as " + S.who + " · this browser only" : "Not signed in · scores saved on this device";
 }
 // Shown only once editing is unlocked, and the matching gutter on the heading row
 // goes with it, so a student's layout is untouched.
@@ -2942,7 +2952,9 @@ function renderHome(){
     el("div",{class:"stat"},[el("span",{class:"v bad",text:String(missed)}),el("span",{class:"l",text:"Still missing"})]),
     el("div",{class:"stat"},[el("span",{class:"v brass",text:String(starred)}),el("span",{class:"l",text:"Starred"})]),
     el("div",{class:"stat"},[el("span",{class:"v",text:String(touched)}),el("span",{class:"l",text:"Seen"})]),
-    el("div",{class:"note",text:"Your scores stay in this browser. Nobody else can see them."})
+    el("div",{class:"note",text: S.user
+      ? "Your scores follow your account to any device you sign in on. Nobody else can see them."
+      : "Your scores stay in this browser, signed in or not. Nobody else can see them."})
   ]));
 
   stage.appendChild(optsBar(true));
@@ -5800,7 +5812,7 @@ function setUser(u){
   S.profile = S.profile && u ? S.profile : null;
   if(u){
     signInAs(whoName(u));                 // scores file under the account's name
-    loadProfile().then(pullProgress);
+    loadProfile().then(pullProgress).then(askToCarry);
   }
   refreshFoot(); renderRail(); render();
 }
@@ -5850,6 +5862,75 @@ function pullProgress(){
     });
     saveLocal(); queueSync(); render();
   }).catch(function(){});
+}
+/* ---- what you did before you signed in ----
+   Nobody has to sign in to use this. Signed out, every score, star and Learn rung is
+   filed under "guest" in this browser and read back on the next visit, exactly as a
+   named account's are — slug(null) is "guest", which is where PKEY and friends point
+   when there is no name.
+
+   Signing in switches buckets, and that used to be where a visit's work went quiet:
+   still saved under "guest", but no longer the bucket being read. So it is offered
+   instead. Not merged on sight: this is built for a shared classroom machine, and one
+   student's practice must not be swept into the next one's account because they
+   happened to use the same chromebook. */
+var GUEST_P = "recalldesk.progress.v1.guest",
+    GUEST_B = "recalldesk.bests.v1.guest",
+    GUEST_L = "recalldesk.learn.v1.guest";
+function askedKey(){ return "recalldesk.carry-asked.v1." + slug(S.who); }
+function guestCards(){
+  var p = ls(GUEST_P, {}), n = 0;
+  Object.keys(p).forEach(function(id){
+    var d = p[id] || {};
+    Object.keys(d).forEach(function(c){ if((d[c] || {}).seen) n++; });
+  });
+  return n;
+}
+function dropGuestWork(){
+  try{ localStorage.removeItem(GUEST_P); localStorage.removeItem(GUEST_B); localStorage.removeItem(GUEST_L); }catch(e){}
+}
+// The same field-by-field merge the two-device sync uses: the larger of each count,
+// the higher Learn rung, the faster time. Nothing already in the account is lost.
+function carryGuestWork(){
+  var gp = ls(GUEST_P, {}), gb = ls(GUEST_B, {}), gl = ls(GUEST_L, {});
+  Object.keys(gp).forEach(function(id){
+    var mine = S.progress[id] || (S.progress[id] = {});
+    Object.keys(gp[id] || {}).forEach(function(c){ mine[c] = mergeCard(mine[c], gp[id][c]); });
+    pendingDecks[id] = true;
+  });
+  Object.keys(gl).forEach(function(id){
+    var mine = S.learn[id] || (S.learn[id] = {});
+    Object.keys(gl[id] || {}).forEach(function(c){ mine[c] = Math.max(mine[c] || 0, gl[id][c] || 0); });
+    pendingDecks[id] = true;
+  });
+  Object.keys(gb).forEach(function(id){
+    var mine = S.bests[id] || (S.bests[id] = {});
+    Object.keys(gb[id] || {}).forEach(function(k){ mine[k] = mine[k] ? Math.min(mine[k], gb[id][k]) : gb[id][k]; });
+  });
+  dropGuestWork();                        // it lives in the account now
+  saveLocal(); queueSync(); render();
+}
+function askToCarry(){
+  var old = document.querySelector(".carrybar"); if(old) old.remove();
+  var n = guestCards();
+  if(!S.user || !n) return;
+  /* What was turned down is remembered as a count rather than a yes-or-no, so the
+     same pile is never asked about twice, and a later stretch of signed-out study
+     — a bigger pile than the one declined — still gets offered. */
+  var declined = 0;
+  try{ declined = parseInt(localStorage.getItem(askedKey()) || "0", 10) || 0; }catch(e){}
+  if(n <= declined) return;
+  function done(){ try{ localStorage.setItem(askedKey(), String(n)); }catch(e){} bar.remove(); }
+  var bar = el("div",{class:"carrybar",role:"status"},[
+    el("p",{text:"You studied " + n + (n === 1 ? " card" : " cards") + " on this browser before signing in. Add that to your account?"}),
+    el("span",{class:"rowctl"},[
+      el("button",{class:"btn primary sm",onclick:function(){
+        done(); carryGuestWork(); toast("Added \u2014 it follows you now");
+      }},["Add it"]),
+      el("button",{class:"btn ghost sm",onclick:function(){ done(); }},["Not mine"])
+    ])
+  ]);
+  document.body.appendChild(bar);
 }
 function queueSync(deckId){
   if(deckId) pendingDecks[deckId] = true;
@@ -6488,7 +6569,17 @@ function renderWho(){
         el("button",{class:"btn",onclick:function(){ go("subs"); }},[icon(I.cards,15), isEditor() ? "Submitted decks" : "What I've sent in"]),
         isOwner() ? el("button",{class:"btn",onclick:function(){ go("people"); }},[icon(I.user,15),"People"]) : null,
         el("button",{class:"btn ghost",onclick:function(){
-          if(sb) sb.auth.signOut().then(function(){ S.canEdit = false; S.profile = null; setUser(null); toast("Signed out"); });
+          if(sb) sb.auth.signOut().then(function(){
+            S.canEdit = false; S.profile = null;
+            /* Back to the guest bucket, not left writing into the account's. On a
+               shared chromebook the next person to pick it up is studying signed
+               out, and their answers must not land in the scores of whoever had it
+               before them. The account's own stay where they are, under its name,
+               and come back when it signs in again. */
+            signInAs(null);
+            var gone = document.querySelector(".carrybar"); if(gone) gone.remove();
+            setUser(null); toast("Signed out \u2014 scores on this browser are local again");
+          });
         }},["Sign out"])
       ])
     ]));
@@ -6753,7 +6844,7 @@ function renderWho(){
     el("h3",{text:"This device"}),
     el("p",{text: S.user
       ? "Your scores, stars and Learn progress follow your account between devices. The settings above are this browser's own — they don't travel with you."
-      : "Scores, stars and Learn progress are stored in this browser, under the name you are signed in as. So are the settings above. Signing in with an account carries the progress between devices; the settings stay here either way."}),
+      : "Scores, stars and Learn progress are saved in this browser whether or not you sign in \u2014 signed out they are kept under a guest file of their own, and they are still here the next time you open the site. So are the settings above. Sign in and you will be asked whether to add that work to the account, after which the progress follows you between devices; the settings stay here either way."}),
     el("div",{class:"rowctl",style:"justify-content:flex-start"},[
       el("button",{class:"btn ghost",onclick:resetSettings},["Put the settings back"]),
       el("button",{class:"btn danger",onclick:wipeProgress},["Erase my progress"])

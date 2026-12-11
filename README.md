@@ -912,11 +912,35 @@ that to live yet — Supabase could hold it, but only signed-in editors would ap
 
 ## Student scores
 
-Signing in as a student is a name, nothing more — it files scores under that name in
-that browser's `localStorage`, so two people on one classroom laptop stay separate.
-Scores never leave the device and never reach you or the repo. Clearing site data or
-switching to another computer starts them over. Cross-device progress would need
-accounts on a server, which this deliberately doesn't have.
+**Nobody has to sign in.** Signed out, every score, star and Learn rung is written to
+this browser's `localStorage` under a bucket of its own — `slug(null)` is `"guest"`,
+which is exactly where `PKEY()`, `BKEY()` and `LKEY()` point when there is no name —
+and read straight back on the next visit. Signing in is only ever about carrying it
+somewhere else; it is not what makes it save.
+
+Signing in files the same three under the account's name instead, so two people on one
+classroom laptop stay separate, and syncs them to Supabase so they follow the account
+between devices. Signing out puts the browser back on the guest bucket rather than
+leaving it writing into the account's: the next person to pick that Chromebook up is
+studying signed out, and their answers must not land in the scores of whoever had it
+before them. The account's own stay under its name and come back when it signs in.
+
+**The hand-off is offered, not taken.** Switching buckets at sign-in used to be where a
+visit's work went quiet — still saved under `guest`, just no longer the bucket being
+read. So a bar asks: *"You studied 6 cards on this browser before signing in. Add that
+to your account?"* **Add it** merges them with `mergeCard()`, the same field-by-field
+merge the two-device sync uses — the larger of each count, the higher Learn rung, the
+faster time — marks those decks for the next push, and empties the guest bucket, which
+now lives in the account. **Not mine** leaves it alone.
+
+It is deliberately not merged on sight. This runs on shared machines, and one student's
+practice must not be swept into the next one's account because they used the same
+browser. What is turned down is remembered as a count rather than a yes-or-no, so the
+same pile is never asked about twice and a later stretch of signed-out study — a bigger
+pile — still gets offered.
+
+Scores reach nobody else either way: not you, not the repo. Signed out they never leave
+the device at all, and clearing site data starts them over.
 
 ## Running it locally
 
@@ -928,3 +952,9 @@ python3 -m http.server 4173
 ```
 
 Then open http://localhost:4173.
+
+One difference from the live site: a plain static server has no `404.html` fallback, so
+typing a deck's address straight in — `/english/mechanics-x` — gets a real 404 rather
+than the bounce GitHub Pages does. Clicking through from the front page works normally,
+and the bounce itself can be exercised by hand with `/?p=/english/mechanics-x`, which is
+precisely what `404.html` would have sent.
