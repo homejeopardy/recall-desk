@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "updated": "2026-12-11",
+  "updated": "2026-12-12",
   "folders": [
     {
       "id": "f56mcnn0z5",
@@ -179,72 +179,74 @@
       "quiz": "2026-12-09",
       "createdAt": 1796243105922,
       "kind": "vocab",
+      "cards": []
+    },
+    {
+      "id": "d4ndwo9f75",
+      "name": "Mechanics XI",
+      "subject": "Did you learn your roman numerals?",
+      "folder": "f56mcnn0z5",
+      "quiz": "2026-12-16",
+      "createdAt": 1797002094120,
+      "kind": "vocab",
       "cards": [
         {
-          "id": "ckrmv67xks",
-          "term": "ambush",
-          "def": "a set up where attackers are hidden beforehand",
-          "def2": "to attack by surprise",
+          "id": "ckb21bt4y1",
+          "term": "abhorrent",
+          "def": "causing or feeling extreme disgust or revulsion",
+          "pos": "adjective"
+        },
+        {
+          "id": "ckbphmul21",
+          "term": "conjure",
+          "def": "to make something appear as if by magic",
+          "def2": "to bring an image to mind",
           "pos2": "verb",
-          "pos": "noun"
+          "pos": "verb"
         },
         {
-          "id": "ckrrdjxth0",
-          "term": "carnage",
-          "def": "the killing of large numbers of people",
-          "pos": "noun"
+          "id": "ckbq05dkk9",
+          "term": "contrite",
+          "def": "feeling and showing a deep remorse or regret",
+          "pos": "adjective"
         },
         {
-          "id": "ckrvtvouo5",
-          "term": "casualty",
-          "def": "a person or thing harmed or destroyed",
-          "def2": "a sudden event that brings injury or loss",
+          "id": "ckbqcnutug",
+          "term": "elicit",
+          "def": "to bring forth a response, reaction or piece of information",
+          "pos": "verb"
+        },
+        {
+          "id": "ckbqw3phw7",
+          "term": "garner",
+          "def": "to gather or collect",
+          "pos": "verb"
+        },
+        {
+          "id": "ckbs5gu5q8",
+          "term": "improbable",
+          "def": "unlikely to happen or be true but still possible",
+          "pos": "adjective"
+        },
+        {
+          "id": "ckbspc9nse",
+          "term": "legitimate",
+          "def": "being exactly as intended",
+          "def2": "good, impressive, capable of success",
           "pos2": "noun",
           "pos": "noun"
         },
         {
-          "id": "ckrwebyv6o",
-          "term": "disarmament",
-          "def": "the reduction or elimination of weapons or armies",
+          "id": "ckbt611jvw",
+          "term": "nostalgia",
+          "def": "a somewhat sad pleasure in recalling what no longer exists",
           "pos": "noun"
         },
         {
-          "id": "ckrwx1sh29",
-          "term": "eugenics",
-          "def": "failing scientific belief that controlling reproduction could improve humanity",
-          "pos": "noun"
-        },
-        {
-          "id": "ckrxfivgth",
-          "term": "premeditated",
-          "def": "planned beforehand",
+          "id": "ckbtp1rmac",
+          "term": "reprehensible",
+          "def": "deserving blame or criticism because something is morally \nwrong or harmful",
           "pos": "adjective"
-        },
-        {
-          "id": "ckrxyqfk3z",
-          "term": "ration",
-          "def": "a fixed amount of something during a shortage",
-          "def2": "to allow access to a fixed amount of something",
-          "pos2": "verb",
-          "pos": "noun"
-        },
-        {
-          "id": "ckrygyad11",
-          "term": "shrapnel",
-          "def": "a fragment thrown from an explosion",
-          "pos": "noun"
-        },
-        {
-          "id": "ckrz08xtbd",
-          "term": "vanquish",
-          "def": "to defeat completely",
-          "pos": "verb"
-        },
-        {
-          "id": "ckrziwdk42",
-          "term": "insurgent",
-          "def": "someone revolting against a government or authority",
-          "pos": "noun"
         }
       ]
     },
